@@ -12,6 +12,7 @@
 #pragma once
 
 #include "core/Vec2.hpp"
+#include "core/View3D.hpp"
 #include "platform/RaylibHandles.hpp"
 
 #include <raylib.h>
@@ -88,7 +89,8 @@ public:
     static void drawUmbra(Vec2 center, const UmbraPose& pose, float time);
     static void drawTether(Vec2 from, Vec2 to, float time, float alpha);
     static void drawFfene(Vec2 center, float time, float scale = 1.0f);
-    static void drawBananaLeaf(Vec2 base, float length, float angle, Color c);
+    /// A matooke (banana) plant, as shapes for solid::bake.
+    static void matooke(Vec3 foot, float height, int seed);
     /// A sweet-potato tuber: food for the village.
     static void drawTuber(Vec2 center, float time, float scale = 1.0f);
     /// A pictorial speech bubble whose tail points down at `tail`.
@@ -98,7 +100,8 @@ public:
     /// The wall painting borrows from West African earth architecture
     /// (geometric bands like the painted houses of Tiébélé, wooden "toron"
     /// beams like Sahelian mud-brick buildings). `style` varies the colours.
-    static void drawVillageHome(Vec2 foot, int style);
+    /// The shapes of a painted village home. Call it inside solid::bake.
+    static void villageHome(Vec3 foot, int style);
 
 private:
     std::array<rl::Texture, 15> kitenge_{}; // 3 patterns x 5 palettes

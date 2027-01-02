@@ -11,9 +11,12 @@
 #include "core/Rng.hpp"
 #include "platform/Art.hpp"
 #include "platform/Gfx.hpp"
+#include "platform/Scenery.hpp"
+#include "platform/Solid.hpp"
 #include "platform/Ui.hpp"
 
 #include <cmath>
+#include <string>
 
 namespace lumbra {
 
@@ -49,78 +52,46 @@ void dimBackground(float amount) {
     DrawRectangle(-10, -10, 1300, 740, fade(pal::kNight, amount));
 }
 
-void drawBananaPlant(Vec2 base, float height, float time, unsigned char shade) {
-    const Color c{static_cast<unsigned char>(shade / 3), shade,
-                  static_cast<unsigned char>(shade / 4), 255};
-    // Pseudo-stem: a thick, slightly tapered trunk made of leaf sheaths.
-    const float w = height * 0.09f;
-    DrawTriangle({base.x - w, base.y}, {base.x + w, base.y}, {base.x + w * 0.6f, base.y - height},
-                 mix(c, BLACK, 0.15f));
-    DrawTriangle({base.x - w, base.y}, {base.x + w * 0.6f, base.y - height},
-                 {base.x - w * 0.6f, base.y - height}, mix(c, BLACK, 0.15f));
-    const Vec2 top{base.x, base.y - height};
-    // Leaves fan out mostly sideways, long and drooping, one still unfurling upright.
-    const float angles[] = {-0.25f, kPi + 0.25f, -0.75f, kPi + 0.7f, 0.1f};
-    for (int i = 0; i < 5; ++i) {
-        const float a = angles[i] + std::sin(time * 0.8f + static_cast<float>(i) * 1.3f) * 0.04f;
-        Art::drawBananaLeaf(top, height * (1.05f - 0.1f * static_cast<float>(i / 2)), a, c);
-    }
-    DrawLineEx(rv(top), {top.x + 2, top.y - height * 0.35f}, w * 0.7f,
-               mix(c, WHITE, 0.08f)); // new rolled leaf
+View3D menuView() {
+    View3D v;
+    v.target = {640, 360};
+    v.height = 720;
+    v.lift = 150;
+    return v;
 }
 
-void drawMenuBackdrop(const AppContext& ctx, float time, float scroll, bool showGround) {
-    constexpr float kGround = 250.0f;
-    // Dawn sky: deep indigo above, glowing orange at the horizon (lumbra = dawn).
-    DrawRectangleGradientV(0, 0, 1280, static_cast<int>(kGround), rgb(0x2B1D4A), rgb(0xF28A4B));
-    // The rising sun with a soft halo
-    const Vec2 sun{900.0f, kGround - 30.0f + std::sin(time * 0.2f) * 4.0f};
-    for (int i = 6; i > 0; --i)
-        DrawCircleV(rv(sun), 40.0f + static_cast<float>(i) * 22.0f, fade(pal::kDawn, 0.06f));
-    DrawCircleV(rv(sun), 46.0f, rgb(0xFFD58A));
-    DrawCircleV(rv(sun), 40.0f, rgb(0xFFE7B0));
-    // Far hills
-    for (int i = 0; i < 9; ++i) {
-        const float x = std::fmod(static_cast<float>(i) * 190.0f - scroll * 0.1f, 1710.0f) - 200.0f;
-        ellipse({x, kGround + 10}, 170, 60, rgb(0x6B3A4A));
+void drawMenuBackdrop(const AppContext& ctx, float time, float scroll) {
+    // The village hillside at dawn, going by. The ground is at y = 600.
+    constexpr float kGround = 600.0f;
+    scenery::sky({0, 0, 1280, 720}, true);
+    solid::setMood({});
+    const solid::WorldView looking(menuView(), ctx.view);
+    scenery::hills(640, kGround, time, true);
+    scenery::ground(-1200, 2500, kGround);
+    const float span = 2900.0f;
+    const auto pass = [&](float start) { // walk past, then come round again
+        const float x = std::fmod(start - scroll, span);
+        return (x < 0 ? x + span : x) - 800.0f;
+    };
+    for (int i = 0; i < 9; ++i)
+        scenery::matooke({pass(static_cast<float>(i) * 322.0f + 90 * hash01(i, 1)), kGround,
+                          -190.0f - 190.0f * hash01(i, 2)},
+                         230.0f + 110.0f * hash01(i, 3), i);
+    for (int i = 0; i < 2; ++i) {
+        rlPushMatrix();
+        rlTranslatef(pass(600.0f + 1450.0f * static_cast<float>(i)), kGround, -130);
+        solid::draw(solid::cached("menu home" + std::to_string(i),
+                                  [&] { Art::villageHome({0, 0, 0}, i); }));
+        rlPopMatrix();
     }
-    // Banana plants on the surface (parallax)
-    for (int i = 0; i < 7; ++i) {
-        float x = std::fmod(static_cast<float>(i) * 247.0f + hash01(i, 1) * 60.0f - scroll * 0.35f,
-                            1730.0f);
-        if (x < 0) x += 1730.0f;
-        x -= 200.0f;
-        drawBananaPlant({x, kGround + 4}, 60.0f + 45.0f * hash01(i, 2), time,
-                        static_cast<unsigned char>(46 + 30 * hash01(i, 3)));
+    for (int i = 0; i < 60; ++i) { // grass by the path
+        const float x = pass(span * hash01(i, 5));
+        const float z = i % 2 ? 50.0f + 70.0f * hash01(i, 6) : -60.0f - 80.0f * hash01(i, 7);
+        solid::cone(
+            {x, kGround, z},
+            {x + 3 * std::sin(time + static_cast<float>(i)), kGround - 14 - 14 * hash01(i, 8), z},
+            3.4f, i % 3 ? rgb(0x5E9A34) : rgb(0x8CC257));
     }
-    // Soil cross-section below the surface
-    const Texture2D& wall = ctx.art.farWall();
-    const float w = static_cast<float>(wall.width);
-    float x = -std::fmod(scroll * 0.6f, w);
-    for (; x < 1280; x += w)
-        DrawTexturePro(wall, {0, 120, w, 600}, {x, kGround, w, 470}, {0, 0}, 0, WHITE);
-    const Texture2D& roots = ctx.art.midLayer();
-    x = -std::fmod(scroll * 0.8f, static_cast<float>(roots.width));
-    for (; x < 1280; x += static_cast<float>(roots.width))
-        DrawTexturePro(roots, {0, 0, static_cast<float>(roots.width), 300},
-                       {x, kGround, static_cast<float>(roots.width), 300}, {0, 0}, 0,
-                       fade(WHITE, 0.8f));
-    if (showGround) {
-        // Grass edge where the sky meets the murram
-        DrawRectangle(0, static_cast<int>(kGround) - 4, 1280, 10, rgb(0x3E6B2A));
-        for (int i = 0; i < 90; ++i) {
-            float gx = std::fmod(static_cast<float>(i) * 14.3f - scroll * 0.6f, 1287.0f);
-            if (gx < 0) gx += 1287.0f;
-            const float h = 6.0f + 10.0f * hash01(i, 9);
-            DrawTriangle({gx - 3, kGround}, {gx + 3, kGround},
-                         {gx + std::sin(time + static_cast<float>(i)) * 2, kGround - h},
-                         rgb(0x4F8A32));
-        }
-    }
-    // Vignette
-    const Texture2D& v = ctx.art.vignette();
-    DrawTexturePro(v, {0, 0, static_cast<float>(v.width), static_cast<float>(v.height)},
-                   {0, 0, 1280, 720}, {0, 0}, 0, WHITE);
 }
 
 void drawLogo(const AppContext& ctx, Vec2 c, float scale, float time) {

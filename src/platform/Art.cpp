@@ -1,8 +1,8 @@
 // =============================================================================
-//  platform/Art.cpp — every texture and character, drawn by code.
+//  platform/Art.cpp — every texture and character, built by code.
 //
-//  Find drawKato or drawUmbra: a character is a list of ellipses, circles and lines
-//  around the point (0, 0), which is then moved, flipped and stretched into place.
+//  Find animalShapes or drawUmbra: a character is a list of balls, rods and cones
+//  around the point (0, 0, 0), which is then moved, turned and stretched into place.
 //  Change one number and look: this is the friendliest file to play with.
 // =============================================================================
 #include "platform/Art.hpp"
@@ -10,12 +10,15 @@
 #include "core/MathUtil.hpp"
 #include "core/Rng.hpp"
 #include "platform/Gfx.hpp"
+#include "platform/Solid.hpp"
 #include "platform/Ui.hpp"
 
 #include <rlgl.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace lumbra {
@@ -301,216 +304,240 @@ void Art::build() {
 }
 
 // =============================================================================
-//  Characters
+//  Characters: 3D models built from balls, cones and rods
+//
+//  Each animal looks to the right (+x), stands on y = 0, and has its left side
+//  towards you (+z). The still parts are baked once; only what moves (feet, eyes,
+//  the brush) is placed afresh each time.
 // =============================================================================
+namespace {
+
+using solid::ball;
+using solid::box;
+using solid::cone;
+using solid::rod;
+
+/// Everything about an animal that does not move.
+void animalShapes(Species species, Color skin, Color shade) {
+    const Color dark = mix(shade, pal::kKatoLine, 0.55f);
+    const Color belly = mix(skin, WHITE, 0.35f);
+    ball({-2, -20, 0}, {24, 17, 17}, skin);
+    ball({1, -14, 0}, {19, 11, 14}, belly);
+    ball({17, -29, 0}, {14, 13.5f, 13.5f}, skin);
+    ball({27, -25, 0}, {9, 6.5f, 6.8f}, mix(skin, WHITE, 0.18f));
+    ball({35, -26.5f, 0}, {3.0f, 2.6f, 3.0f}, rgb(0xB5485E));
+    for (const float z : {-1.0f, 1.0f}) {
+        ball({21, -24, z * 11}, {4, 2.6f, 2.2f}, mix(skin, pal::kDawnPink, 0.6f)); // blush
+        if (species != Species::Hare && species != Species::Bushbaby)
+            ball({10, -38, z * 9}, {4.2f, 4.8f, 2.6f}, dark);
+    }
+    switch (species) {
+    case Species::Pangolin: {
+        // Overlapping scales in rows over the back, each leaning a little backwards.
+        for (int i = 0; i < 7; ++i) {
+            const float x = 15.0f - static_cast<float>(i) * 6.6f;
+            const float around = std::sqrt(std::max(0.05f, 1.0f - (x + 2) * (x + 2) / 720.0f));
+            for (int k = -3; k <= 3; ++k) {
+                const float a = (static_cast<float>(k) + (i % 2 ? 0.5f : 0.0f)) * 0.47f;
+                if (std::fabs(a) > 1.5f) continue;
+                ball({x - 2, -20 - std::cos(a) * 17.5f * around, std::sin(a) * 18.5f * around},
+                     {6.6f, 4.2f, 5.6f}, (i + k + 8) % 2 ? shade : mix(shade, skin, 0.4f));
+            }
+        }
+        for (int i = 0; i < 3; ++i)
+            for (int k = -1; k <= 1; ++k)
+                ball({21.0f - static_cast<float>(i) * 6.0f,
+                      -41.0f + std::fabs(static_cast<float>(k)) * 3.0f +
+                          static_cast<float>(i == 1 ? -1 : 0),
+                      static_cast<float>(k) * 7.0f},
+                     {5.2f, 3.4f, 4.6f}, (i + k) % 2 ? shade : mix(shade, skin, 0.4f));
+        for (int i = 0; i <= 9; ++i) { // the long, heavy, scaly tail
+            const float t = static_cast<float>(i) / 9.0f;
+            const float r = lerpf(11.5f, 2.6f, t);
+            ball({-20 - 34 * t, -14 + 9 * t, 0}, {r * 0.85f, r * 0.75f, r},
+                 i % 2 ? shade : mix(shade, dark, 0.4f));
+        }
+        break;
+    }
+    case Species::Hare:
+        for (const float z : {-1.0f, 1.0f}) {
+            rod({12, -39, z * 5}, {5, -66, z * 8}, 4.2f, skin);
+            ball({5, -66, z * 8}, {4.2f, 5.5f, 4.2f}, skin);
+            rod({14.5f, -42, z * 5.5f}, {8, -64, z * 8.5f}, 2.2f, pal::kDawnPink);
+        }
+        ball({-26, -20, 0}, {7, 7, 7}, mix(skin, WHITE, 0.7f));
+        break;
+    case Species::Hedgehog:
+        for (int i = 0; i < 8; ++i)
+            for (int k = -4; k <= 4; ++k) {
+                const float u = -0.95f + 0.24f * static_cast<float>(i) + (k % 2 ? 0.1f : 0.0f);
+                const float a = static_cast<float>(k) * 0.36f;
+                const float r = std::sqrt(std::max(0.08f, 1.0f - u * u));
+                const Vec3 out{u, -std::cos(a) * r, std::sin(a) * r};
+                const Vec3 at{-2 + out.x * 22, -20 + out.y * 15, out.z * 15};
+                cone(at, at + Vec3{out.x * 15 - 5, out.y * 15, out.z * 14}, 3.0f,
+                     k % 2 ? shade : mix(shade, rgb(0xF0DFB8), 0.55f));
+            }
+        break;
+    case Species::Bushbaby:
+        for (const float z : {-1.0f, 1.0f}) {
+            ball({13, -42, z * 13}, {4, 9, 8.5f}, shade);
+            ball({15, -42, z * 13.5f}, {3, 6, 5.6f}, mix(pal::kDawnPink, skin, 0.35f));
+        }
+        for (int i = 0; i <= 7; ++i) {
+            const float t = static_cast<float>(i) / 7.0f;
+            ball({-22 - 22 * t, -14 - 22 * t * t, 0}, {6, 6, 6}, mix(shade, skin, 0.2f));
+        }
+        break;
+    case Species::Tortoise: {
+        const Color shell = rgb(0x6E6D38);
+        ball({-5, -24, 0}, {29, 21, 25}, shell);
+        ball({-5, -13, 0}, {31, 4.5f, 27}, rgb(0xC9B66A));
+        for (int i = -1; i <= 1; ++i)
+            for (int k = -1; k <= 1; ++k) {
+                const float a = static_cast<float>(k) * 0.72f;
+                const float x = static_cast<float>(i) * 14.0f;
+                const float r = std::sqrt(1.0f - x * x / 900.0f);
+                ball({-5 + x, -24 - std::cos(a) * 19.5f * r, std::sin(a) * 23.5f * r},
+                     {7.0f, 4.0f, 7.0f}, (i + k) % 2 ? rgb(0xA9A45A) : rgb(0x8E8C49));
+            }
+        break;
+    }
+    case Species::CaneRat:
+        rod({-24, -12, 0}, {-42, -5, 0}, 1.8f, shade);
+        break;
+    }
+}
+
+/// Put down the animal's own little world: where it stands, which way it looks.
+/// RAII: everything drawn until the end of the block belongs to the animal.
+class Standing {
+public:
+    Standing(Vec2 foot, const CritterPose& pose) {
+        solid::nextModel();
+        rlPushMatrix();
+        rlTranslatef(foot.x, foot.y, 0);
+        // Turned a little towards you, so that the face can be seen.
+        rlRotatef(-26.0f * pose.facing, 0, 1, 0);
+        rlRotatef(pose.lean * RAD2DEG, 0, 0, 1);
+        const float deep = (std::fabs(pose.squashX) + pose.squashY) * 0.5f;
+        rlScalef(pose.facing * pose.squashX, pose.squashY, deep);
+    }
+    ~Standing() { rlPopMatrix(); }
+    Standing(const Standing&) = delete;
+    Standing& operator=(const Standing&) = delete;
+};
+
+float bobOf(const CritterPose& pose, float time) {
+    return pose.airborne ? 0.0f
+                         : -std::fabs(std::sin(pose.runPhase)) * 3.0f * pose.runAmount +
+                               std::sin(time * 2.4f) * 0.5f * (1.0f - pose.runAmount);
+}
+
+/// The parts that move. Call while a Standing is alive.
+void movingParts(const CritterPose& pose, Color skin, Color shade, float time, Species species) {
+    const float run = pose.runAmount;
+    const float bob = bobOf(pose, time);
+    const Color paw = mix(skin, shade, 0.55f);
+    for (int i = 0; i < 4; ++i) { // four feet, opposite pairs together
+        const float phase = pose.runPhase + ((i == 0 || i == 3) ? 0.0f : kPi);
+        const float step = std::sin(phase) * 7.5f * run;
+        const float up =
+            std::max(0.0f, std::cos(phase)) * 5.0f * run + (pose.airborne ? 3.0f : 0.0f);
+        ball({(i < 2 ? 11.0f : -13.0f) + step, -3.6f - up, i % 2 ? 9.0f : -9.0f},
+             {7.2f, 4.2f, 5.2f}, paw);
+    }
+    const bool big = species == Species::Bushbaby;
+    const Expression ex = pose.expression;
+    for (const float z : {-1.0f, 1.0f}) { // eyes and brows
+        const Vec3 eye{26.0f, -33.0f + bob, z * 8.2f};
+        if (big) ball({25.2f, eye.y, z * 8.0f}, {4.8f, 6.2f, 5.0f}, rgb(0xE8A23A));
+        const float open = ex == Expression::Surprised ? 1.35f : 1.0f;
+        if (pose.blink > 0.5f || ex == Expression::Happy) { // shut, or smiling
+            rod({eye.x + 1, eye.y + 0.8f, eye.z - 2.6f}, {eye.x + 1.6f, eye.y - 1.2f, eye.z}, 0.9f,
+                pal::kNight);
+            rod({eye.x + 1.6f, eye.y - 1.2f, eye.z}, {eye.x + 1, eye.y + 0.8f, eye.z + 2.6f}, 0.9f,
+                pal::kNight);
+        } else {
+            ball(eye, {2.6f, 3.5f * open, 3.0f * open}, pal::kNight);
+            ball({eye.x + 2.0f, eye.y - 1.3f, eye.z + 0.9f}, {0.9f, 1.1f, 1.0f}, WHITE, 1.0f);
+        }
+        if (ex == Expression::Sad || ex == Expression::Determined || ex == Expression::Surprised) {
+            const float in =
+                ex == Expression::Sad ? -3.0f : (ex == Expression::Determined ? 2.2f : -1.5f);
+            const float out =
+                ex == Expression::Sad ? 1.4f : (ex == Expression::Determined ? -2.0f : -1.5f);
+            rod({eye.x + 1.5f, eye.y - 6 + in, z * 4.5f},
+                {eye.x - 0.5f, eye.y - 6 + out, z * 11.5f}, 1.1f, mix(shade, pal::kKatoLine, 0.7f));
+        }
+    }
+    if (ex == Expression::Surprised)
+        ball({33, -20.5f + bob, 0}, {1.6f, 2.4f, 2.2f}, rgb(0x5A2026));
+    else
+        for (const float z : {-1.0f, 1.0f}) { // a smile goes up at the ends, a frown down
+            const float end =
+                ex == Expression::Sad ? 1.8f : (ex == Expression::Happy ? -2.2f : -0.5f);
+            rod({33.5f, -21 + bob, 0}, {30.5f, -21 + end + bob, z * 4.2f}, 0.8f, rgb(0x5A2026));
+        }
+    // The near arm: holds the brush, or reaches out for a hug.
+    const Vec3 shoulder{9, -18 + bob, 13};
+    const Vec3 hand{21 + pose.hug * 9, -11 - pose.hug * 15 + bob + std::sin(time * 3) * 0.7f, 15};
+    if (pose.hug > 0.02f || pose.brush.a > 0) {
+        rod(shoulder, hand, 3.3f, mix(skin, shade, 0.3f));
+        ball(hand, {4, 4, 4}, paw);
+        if (pose.hug > 0.02f) {
+            rod({9, -18 + bob, -13}, {hand.x, hand.y, -15}, 3.3f, mix(skin, shade, 0.3f));
+            ball({hand.x, hand.y, -15}, {4, 4, 4}, paw);
+        }
+    }
+    if (pose.brush.a > 0 && pose.hug < 0.5f) {
+        const Vec3 tip{hand.x + 13, hand.y - 24, 18};
+        rod({hand.x - 3, hand.y + 5, 15}, tip, 1.7f, rgb(0x8A5A2B));
+        ball(tip, {4.6f, 6.2f, 4.6f}, pose.brush, 0.35f);
+    }
+}
+
+std::string colorName(Color a, Color b) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%02x%02x%02x-%02x%02x%02x", a.r, a.g, a.b, b.r, b.g, b.b);
+    return buf;
+}
+
+} // namespace
+
 void Art::drawCritter(Vec2 foot, const CritterPose& pose, Color skin, Color shade, float time,
                       Species species) {
-    const Color line = pal::kKatoLine;
+    const std::string name =
+        "animal" + std::to_string(static_cast<int>(species)) + colorName(skin, shade);
+    const Standing here(foot, pose);
     rlPushMatrix();
-    rlTranslatef(foot.x, foot.y, 0);
-    rlRotatef(pose.lean * RAD2DEG, 0, 0, 1);
-    rlScalef(pose.facing * pose.squashX, pose.squashY, 1);
-
-    const float run = pose.runAmount;
-    const float bob = pose.airborne ? 0.0f : -std::fabs(std::sin(pose.runPhase)) * 3.0f * run;
-    const float breathe = std::sin(time * 2.4f) * 0.8f * (1.0f - run);
-    const float stepA = std::sin(pose.runPhase) * 7.0f * run;
-    const float liftA = std::max(0.0f, std::cos(pose.runPhase)) * 4.0f * run;
-    const float liftB = std::max(0.0f, -std::cos(pose.runPhase)) * 4.0f * run;
-
-    // Tail: a pangolin's is long, heavy and tapered; the others have short ones.
-    if (species == Species::Pangolin) {
-        const float lift = pose.airborne ? -8.0f : std::sin(pose.runPhase) * 2.0f * run;
-        for (int pass = 0; pass < 2; ++pass)
-            for (int i = 0; i <= 12; ++i) {
-                const float t = static_cast<float>(i) / 12.0f;
-                const Vec2 c{-20.0f - 30.0f * t,
-                             -15.0f + bob + 10.0f * t + lift * t + std::sin(time * 2 + t * 3) * t};
-                const float rad = lerpf(11.0f, 2.5f, t);
-                if (pass == 0)
-                    DrawCircleV(rv(c), rad + 2.0f, line);
-                else
-                    DrawCircleV(rv(c), rad, i % 2 ? shade : mix(shade, line, 0.25f));
-            }
-    } else if (species == Species::Hare) {
-        DrawCircleV({-26, -20 + bob}, 6.5f, line);
-        DrawCircleV({-26, -20 + bob}, 5.0f, mix(skin, WHITE, 0.6f));
-    } else if (species != Species::Tortoise) {
-        DrawSplineSegmentBezierQuadratic({-24, -12 + bob}, {-34, -14 + bob}, {-38, -6 + bob}, 3.0f,
-                                         shade);
-    }
-    // Long ears sit behind the head.
-    if (species == Species::Hare)
-        for (int e = 0; e < 2; ++e) {
-            const float x = 9.0f + static_cast<float>(e) * 6.0f;
-            const float flop = std::sin(pose.runPhase + static_cast<float>(e)) * 3.0f * run;
-            for (int pass = 0; pass < 3; ++pass) {
-                const float wide = pass == 0 ? 10.0f : (pass == 1 ? 7.0f : 2.6f);
-                const Color col = pass == 0 ? line : (pass == 1 ? skin : pal::kDawnPink);
-                const Vector2 tip{x - 6 - flop, -60 + bob + flop};
-                DrawLineEx({x, -38 + bob}, tip, wide, col);
-                DrawCircleV(tip, wide * 0.5f, col);
-            }
-        }
-    if (species == Species::Bushbaby)
-        for (int e = -1; e <= 1; e += 2) {
-            const Vec2 c{15.0f + static_cast<float>(e) * 9.0f, -43.0f + bob};
-            DrawCircleV(rv(c), 8.5f, line);
-            DrawCircleV(rv(c), 6.5f, shade);
-            DrawCircleV(rv(c), 3.8f, mix(pal::kDawnPink, skin, 0.4f));
-        }
-    // Back feet (behind the body)
-    ellipse({-12 - stepA, -3 - liftB}, 8, 4.5f, line);
-    ellipse({-12 - stepA, -3.5f - liftB}, 6.5f, 3.2f, shade);
-
-    // Outline pass: slightly bigger shapes in the line colour, drawn first.
-    const Vec2 body{-2, -21 + bob + breathe};
-    const Vec2 head{17, -29 + bob};
-    const Vec2 snout{28, -24.5f + bob};
-    ellipse(body, 27, 19.5f + breathe * 0.4f, line);
-    DrawCircleV(rv(head), 16.5f, line);
-    ellipse(snout, 10.5f, 9.0f, line);
-    // Fill pass
-    ellipse(body, 24.5f, 17.0f + breathe * 0.4f, skin);
-    DrawCircleV(rv(head), 14.0f, skin);
-    ellipse(snout, 8.5f, 7.2f, skin);
-    // Soft belly light and back shading = roundness
-    ellipse({body.x + 2, body.y + 6}, 18, 8, mix(skin, WHITE, 0.25f));
-    ellipse({body.x - 6, body.y - 7}, 14, 6, fade(shade, 0.6f));
-    // What makes each animal itself: scales, spines or a shell on the back.
-    if (species == Species::Pangolin) {
-        // Overlapping scales, back row first, following the curve of the back.
-        for (int row = 0; row < 3; ++row)
-            for (int i = 0; i < 6; ++i) {
-                const float u = (static_cast<float>(i) + (row % 2 ? 0.5f : 0.0f)) / 6.0f;
-                const float ang = kPi * (1.08f + 0.78f * u);
-                const float rad = 1.0f - static_cast<float>(row) * 0.24f;
-                const Vec2 c{body.x + std::cos(ang) * 23.0f * rad,
-                             body.y + 1.0f + std::sin(ang) * 17.5f * rad};
-                DrawCircleV(rv(c), 6.4f, line);
-                DrawCircleV(rv(c), 5.0f, (i + row) % 2 ? shade : mix(shade, skin, 0.35f));
-                DrawCircleV({c.x - 1.2f, c.y - 1.8f}, 1.4f, fade(WHITE, 0.25f));
-            }
-        for (int i = 0; i < 3; ++i) { // a few small ones over the forehead
-            const Vec2 c{head.x - 9 + static_cast<float>(i) * 6.0f,
-                         head.y - 12.0f + (i == 1 ? -1.5f : 0.5f)};
-            DrawCircleV(rv(c), 4.8f, line);
-            DrawCircleV(rv(c), 3.6f, i % 2 ? mix(shade, skin, 0.35f) : shade);
-        }
-    } else if (species == Species::Hedgehog) {
-        for (int i = 0; i < 15; ++i) {
-            const float ang = kPi * (1.02f + 0.86f * static_cast<float>(i) / 14.0f);
-            const float len = 1.28f + 0.10f * static_cast<float>(i % 2);
-            const Vec2 in{body.x + std::cos(ang) * 17.0f, body.y + std::sin(ang) * 12.0f};
-            const Vec2 out{body.x + std::cos(ang) * 24.5f * len,
-                           body.y + std::sin(ang) * 18.0f * len};
-            DrawLineEx(rv(in), rv(out), 4.0f, line);
-            DrawLineEx(rv(in), rv(lerp(in, out, 0.9f)), 2.0f, i % 2 ? shade : rgb(0xE8D7B0));
-        }
-    } else if (species == Species::Tortoise) {
-        const Vec2 sh{body.x - 3, body.y - 5};
-        ellipse(sh, 30, 22, line);
-        ellipse(sh, 27.5f, 19.5f, rgb(0x6B6A35));
-        ellipse({sh.x, sh.y - 3}, 22, 13, rgb(0x858445));
-        for (int i = -1; i <= 1; ++i) { // the plates of the shell
-            const Vec2 c{sh.x + static_cast<float>(i) * 15.0f, sh.y - (i == 0 ? 6.0f : 1.0f)};
-            ellipse(c, 6.5f, 6.0f, line);
-            ellipse(c, 5.0f, 4.6f, rgb(0xA9A45A));
-        }
-        ellipse({sh.x, sh.y + 15}, 25, 4, rgb(0xC9B66A));
-    }
-    // Ear, blush, nose
-    DrawCircleV({head.x - 8, head.y - 6}, 3.6f, shade);
-    ellipse({head.x + 4, head.y + 5}, 4.5f, 2.6f, fade(pal::kDawnPink, 0.55f));
-    DrawCircleV({snout.x + 6.5f, snout.y - 2.5f}, 2.4f, rgb(0xC9566A));
-    // Eye, with a blink. The expression
-    // changes its shape, and adds a brow and a mouth.
-    const Vec2 eye{head.x + 2.5f, head.y - 4.0f};
-    if (species == Species::Bushbaby) { // huge night eyes
-        DrawCircleV(rv(eye), 6.0f, line);
-        DrawCircleV(rv(eye), 4.8f, rgb(0xE8A23A));
-    }
-    const Expression ex = pose.expression;
-    if (ex == Expression::Happy && pose.blink < 0.5f) {
-        // Smiling eyes: an upside-down arc, like ^
-        DrawSplineSegmentBezierQuadratic({eye.x - 2.8f, eye.y + 0.8f}, {eye.x, eye.y - 3.2f},
-                                         {eye.x + 2.8f, eye.y + 0.8f}, 1.6f, pal::kNight);
-    } else {
-        const float big = ex == Expression::Surprised ? 1.45f : 1.0f;
-        const float eyeH = 2.8f * big * (1.0f - pose.blink * 0.9f);
-        ellipse(eye, 2.6f * big, eyeH, pal::kNight);
-        if (pose.blink < 0.5f) DrawCircleV({eye.x + 0.8f, eye.y - 0.8f}, 0.9f * big, WHITE);
-    }
-    // Brow: the front end (towards the snout) up = worried, down = determined.
-    if (ex == Expression::Sad || ex == Expression::Determined || ex == Expression::Surprised) {
-        const float front =
-            ex == Expression::Sad ? -2.5f : (ex == Expression::Determined ? 2.0f : -1.0f);
-        const float back =
-            ex == Expression::Sad ? 1.0f : (ex == Expression::Determined ? -1.5f : -1.0f);
-        const float lift = ex == Expression::Surprised ? -2.5f : 0.0f;
-        DrawLineEx({eye.x - 3.5f, eye.y - 5.0f + back + lift},
-                   {eye.x + 4.0f, eye.y - 5.0f + front + lift}, 1.5f, fade(line, 0.85f));
-    }
-    // Mouth, just behind the teeth: a smile, a small frown or a little "o".
-    const Vec2 mouth{snout.x - 5.0f, snout.y + 5.0f};
-    if (ex == Expression::Happy)
-        DrawSplineSegmentBezierQuadratic({mouth.x - 3, mouth.y - 1}, {mouth.x, mouth.y + 2.5f},
-                                         {mouth.x + 3.5f, mouth.y - 0.5f}, 1.3f, line);
-    else if (ex == Expression::Sad)
-        DrawSplineSegmentBezierQuadratic({mouth.x - 3, mouth.y + 1.5f}, {mouth.x, mouth.y - 1.0f},
-                                         {mouth.x + 3.5f, mouth.y + 1.5f}, 1.3f, line);
-    else if (ex == Expression::Surprised)
-        ellipse(mouth, 1.8f, 2.2f, line);
-    if (species == Species::Hare || species == Species::CaneRat) { // whiskers
-        DrawLineEx({snout.x + 4, snout.y}, {snout.x + 14, snout.y - 3}, 1.0f, fade(line, 0.6f));
-        DrawLineEx({snout.x + 4, snout.y + 2}, {snout.x + 14, snout.y + 3}, 1.0f, fade(line, 0.6f));
-    }
-
-    // Front feet
-    ellipse({11 + stepA, -3 - liftA}, 8, 4.5f, line);
-    ellipse({11 + stepA, -3.5f - liftA}, 6.5f, 3.2f, mix(skin, shade, 0.4f));
-
-    // Arm (+ brush for Kato), reaching out when hugging
-    const float hug = pose.hug;
-    const Vec2 shoulder{8, -18 + bob};
-    const Vec2 hand{shoulder.x + 10 + hug * 8,
-                    shoulder.y + 6 - hug * 14 + std::sin(time * 3) * 0.8f};
-    DrawLineEx(rv(shoulder), rv(hand), 6.0f, line);
-    DrawLineEx(rv(shoulder), rv(hand), 4.0f, mix(skin, shade, 0.3f));
-    if (pose.brush.a > 0 && hug < 0.5f) {
-        const Vec2 tip{hand.x + 12, hand.y - 20};
-        DrawLineEx({hand.x - 3, hand.y + 4}, rv(tip), 3.2f, rgb(0x7A4A24)); // wooden ekkalaamu
-        DrawCircleV({tip.x + 1, tip.y - 2}, 4.6f, pal::kInk);
-        DrawCircleV({tip.x + 1, tip.y - 2}, 3.6f, pose.brush);
-        DrawCircleV({tip.x, tip.y - 3}, 1.2f, fade(WHITE, 0.6f));
-    }
-    DrawCircleV(rv(hand), 3.4f, skin);
+    rlTranslatef(0, bobOf(pose, time), 0);
+    solid::draw(solid::cached(name, [&] { animalShapes(species, skin, shade); }));
     rlPopMatrix();
+    movingParts(pose, skin, shade, time, species);
 }
 
 void Art::drawKato(Vec2 foot, const CritterPose& pose, float time) {
     drawCritter(foot, pose, pal::kKatoSkin, pal::kKatoShade, time, Species::Pangolin);
-
-    // A kitenge scarf and dabs of dried paint. They must move with the body, so
-    // we repeat drawCritter's transform and bob.
+    // A kitenge scarf, and dabs of dried paint on the scales of a keen painter.
+    const Standing here(foot, pose);
+    const auto& k = pal::kKitenge[0];
     rlPushMatrix();
-    rlTranslatef(foot.x, foot.y, 0);
-    rlRotatef(pose.lean * RAD2DEG, 0, 0, 1);
-    rlScalef(pose.facing * pose.squashX, pose.squashY, 1);
-    const float bob =
-        pose.airborne ? 0.0f : -std::fabs(std::sin(pose.runPhase)) * 3.0f * pose.runAmount;
-    const Vec2 neck{9, -18 + bob};
-    const auto& k = pal::kKitenge[0]; // orange, gold and indigo
+    rlTranslatef(0, bobOf(pose, time), 0);
+    solid::draw(solid::cached("kato scarf", [&] {
+        for (int i = 0; i < 16; ++i) {
+            const float a = static_cast<float>(i) / 16.0f * kTau;
+            ball({8.0f - 2.0f * std::cos(a), -25.0f - std::cos(a) * 11.5f, std::sin(a) * 14.0f},
+                 {4.6f, 4.2f, 4.2f}, i % 2 ? k[0] : k[1]);
+        }
+        ball({-6, -38, 7}, {3.6f, 2.2f, 3.2f}, pal::kTeal);
+        ball({-15, -33, 12}, {3.2f, 2.2f, 3.0f}, pal::kFfene);
+        ball({-10, -36, -8}, {3.2f, 2.2f, 3.0f}, pal::kDawnPink);
+    }));
     const float flutter =
-        std::sin(time * 9.0f) * (1.5f + 3.0f * pose.runAmount) + (pose.airborne ? -5.0f : 0.0f);
-    DrawLineEx({neck.x - 5, neck.y - 2}, {neck.x - 20, neck.y + 2 + flutter}, 7.0f, pal::kKatoLine);
-    DrawLineEx({neck.x - 5, neck.y - 2}, {neck.x - 19, neck.y + 2 + flutter}, 4.6f, k[2]);
-    ellipse(neck, 11.5f, 6.5f, pal::kKatoLine);
-    ellipse(neck, 9.8f, 5.0f, k[0]);
-    for (int i = 0; i < 3; ++i)
-        DrawCircleV({neck.x - 5 + static_cast<float>(i) * 5, neck.y + 0.5f}, 1.5f, k[1]);
-    DrawCircleV({-14, -33 + bob}, 2.4f, pal::kTeal); // paint on the scales: a keen painter
-    DrawCircleV({-4, -36 + bob}, 1.8f, pal::kFfene);
+        std::sin(time * 9.0f) * (1.5f + 4.0f * pose.runAmount) + (pose.airborne ? -8.0f : 0.0f);
+    rod({3, -22, 14}, {-9, -18 + flutter * 0.6f, 20}, 3.2f, k[2]);
+    rod({-9, -18 + flutter * 0.6f, 20}, {-19, -17 + flutter, 21}, 2.6f, k[2]);
     rlPopMatrix();
 }
 
@@ -532,12 +559,12 @@ void Art::drawFriend(Vec2 foot, Friend who, const CritterPose& pose, float time)
     case Friend::Apio: // a cheerful hedgehog
         species = Species::Hedgehog;
         skin = rgb(0xEBCFA8);
-        shade = rgb(0x8A6A4C);
+        shade = rgb(0x7A5A40);
         break;
     case Friend::Wanjala: // a quiet bushbaby
         species = Species::Bushbaby;
-        skin = rgb(0xA9A09A);
-        shade = rgb(0x7B716C);
+        skin = rgb(0xB0A7A0);
+        shade = rgb(0x857A74);
         break;
     case Friend::Okello: // Mzee Okello, the teacher: an old tortoise
         species = Species::Tortoise;
@@ -546,258 +573,223 @@ void Art::drawFriend(Vec2 foot, Friend who, const CritterPose& pose, float time)
         body.squashX *= 1.15f;
         body.squashY *= 1.15f;
         break;
-    case Friend::Jjajja: // the village's grandmother: paler, a little stooped
+    case Friend::Jjajja: // the village grandmother
         skin = rgb(0xE9CBC0);
         shade = rgb(0xC49E92);
-        body.lean += -0.12f * pose.facing;
         break;
-    case Friend::Opio: // a digger, always carrying the village's food
+    case Friend::Opio: // a digger, always carrying food
         skin = rgb(0xEFAE98);
         shade = rgb(0xCC8670);
         break;
-    case Friend::Akello: // the youngest: small, with a talking drum
+    case Friend::Akello: // the youngest
         skin = rgb(0xF7C6B0);
         shade = rgb(0xDE9C86);
         body.squashX *= 0.78f;
         body.squashY *= 0.78f;
         break;
     }
-    // Drawn behind the body: Opio's basket of tubers, and the elders' walking sticks.
-    if (who == Friend::Opio || who == Friend::Jjajja || who == Friend::Okello) {
-        rlPushMatrix();
-        rlTranslatef(foot.x, foot.y, 0);
-        rlScalef(body.facing * body.squashX, body.squashY, 1);
-        if (who == Friend::Opio) {
-            for (int i = 0; i < 3; ++i) // tubers peeping out of the top
-                ellipse({-16.0f + static_cast<float>(i) * 7.0f, -46.0f - (i == 1 ? 3.0f : 0.0f)},
-                        4.5f, 6.5f, rgb(0x9C3D54));
-            DrawRectangleRounded({-28, -46, 26, 24}, 0.35f, 6, pal::kKatoLine);
-            DrawRectangleRounded({-26, -44, 22, 20}, 0.35f, 6, rgb(0xC9A15A));
-            for (float y = -40; y < -26; y += 5) // woven bands
-                DrawLineEx({-26, y}, {-4, y}, 1.5f, rgb(0x8A6A32));
-        } else {
-            DrawLineEx({34, 0}, {28, -40}, 3.5f, pal::kKatoLine); // walking stick
-            DrawLineEx({34, 0}, {28, -40}, 2.0f, rgb(0x9C6B35));
-            ellipse({28, -41}, 4, 3, rgb(0x7A4A24));
-        }
-        rlPopMatrix();
-    }
     drawCritter(foot, body, skin, shade, time, species);
 
-    // Accessories, in the same local frame as the body.
+    // What each friend wears or carries.
+    const Standing here(foot, body);
     rlPushMatrix();
-    rlTranslatef(foot.x, foot.y, 0);
-    rlRotatef(body.lean * RAD2DEG, 0, 0, 1);
-    rlScalef(body.facing * body.squashX, body.squashY, 1);
-    const Vec2 head{17, -29};
-    switch (who) {
-    case Friend::Okello: // round spectacles
-        DrawRing({head.x + 3, head.y - 4}, 4.6f, 6.2f, 0, 360, 20, pal::kInk);
-        DrawLineEx({head.x - 2, head.y - 5}, {head.x - 11, head.y - 7}, 1.6f, pal::kInk);
-        break;
-    case Friend::Nakato: // a woven satchel on a strap across the body
-        DrawLineEx({head.x - 6, head.y + 6}, {-14, -10}, 2.5f, rgb(0x7A4A24));
-        DrawRectangleRounded({-22, -16, 16, 12}, 0.4f, 4, pal::kKatoLine);
-        DrawRectangleRounded({-21, -15, 14, 10}, 0.4f, 4, rgb(0xC9A15A));
-        DrawLineEx({-21, -11}, {-7, -11}, 1.5f, pal::kKitenge[1][2]);
-        break;
-    case Friend::Jjajja: { // a striped woven shawl (gold, green, red bands) and grey whiskers
-        const Color bands[] = {rgb(0xE0A82E), rgb(0x2B7A3D), rgb(0xB8322A), rgb(0xE0A82E)};
-        for (int i = 0; i < 4; ++i)
-            ellipse({-6, -32 + static_cast<float>(i) * 3.2f}, 20 - static_cast<float>(i) * 1.5f,
-                    3.0f, bands[i]);
-        DrawLineEx({head.x + 15, head.y + 5}, {head.x + 25, head.y + 3}, 1.2f, fade(WHITE, 0.8f));
-        DrawLineEx({head.x + 15, head.y + 7}, {head.x + 25, head.y + 9}, 1.2f, fade(WHITE, 0.8f));
-        break;
-    }
-    case Friend::Opio: // a calabash cap
-        ellipse({head.x - 2, head.y - 11}, 12, 7, pal::kKatoLine);
-        ellipse({head.x - 2, head.y - 11}, 10.5f, 5.8f, rgb(0xD98E3A));
-        ellipse({head.x - 5, head.y - 13}, 4, 2, fade(WHITE, 0.35f));
-        break;
-    case Friend::Akello: { // red headband and a little talking drum under one arm
-        DrawRectangleRounded({head.x - 14, head.y - 12, 24, 5}, 0.6f, 4, rgb(0xD7263D));
-        const Vec2 d{6, -12};
-        DrawTriangle({d.x - 7, d.y - 8}, {d.x, d.y}, {d.x + 7, d.y - 8}, rgb(0x8A5A2B));
-        DrawTriangle({d.x - 7, d.y + 8}, {d.x + 7, d.y + 8}, {d.x, d.y}, rgb(0x8A5A2B));
-        for (int i = -1; i <= 1; ++i) // the tension cords
-            DrawLineEx({d.x + static_cast<float>(i) * 4.0f, d.y - 8},
-                       {d.x - static_cast<float>(i) * 4.0f, d.y + 8}, 0.8f, rgb(0xE8D7B0));
-        ellipse({d.x, d.y - 8}, 7, 2, rgb(0xE8D7B0));
-        break;
-    }
-    case Friend::Mukisa: // a barkcloth waistcoat
-        ellipse({-2, -17}, 17, 9, rgb(0xA8552E));
-        DrawLineEx({-2, -26}, {0, -8}, 1.6f, pal::kKitenge[1][1]);
-        break;
-    case Friend::Apio: // colourful bead necklace
-        for (int i = 0; i < 7; ++i) {
-            const float a = 0.4f + static_cast<float>(i) * 0.35f;
-            DrawCircleV({head.x - 6 + std::cos(a) * 10, head.y + 9 + std::sin(a) * 5}, 2.4f,
-                        pal::kKitenge[i % 5][1 + i % 2]);
+    rlTranslatef(0, bobOf(body, time), 0);
+    solid::draw(solid::cached("wears" + std::to_string(static_cast<int>(who)), [&] {
+        const auto collar = [](Color a, Color b, float size) {
+            for (int i = 0; i < 16; ++i) {
+                const float t = static_cast<float>(i) / 16.0f * kTau;
+                ball({8.0f, -25.0f - std::cos(t) * 11.5f, std::sin(t) * 14.0f}, {size, size, size},
+                     i % 2 ? a : b);
+            }
+        };
+        switch (who) {
+        case Friend::Nakato: // a woven satchel
+            rod({10, -36, 6}, {-6, -14, 19}, 1.6f, rgb(0x7A4A24));
+            box({-8, -12, 20}, {17, 13, 6}, rgb(0xC9A15A));
+            box({-8, -14, 20.6f}, {17.4f, 3, 6}, pal::kKitenge[1][2]);
+            break;
+        case Friend::Mukisa: // a barkcloth waistcoat
+            ball({-3, -19, 0}, {20, 16.5f, 18.6f}, rgb(0xA8552E));
+            ball({1, -13, 0}, {19.5f, 11.5f, 14.5f}, mix(skin, WHITE, 0.35f));
+            break;
+        case Friend::Apio: // bright beads
+            collar(pal::kTeal, pal::kFfene, 2.6f);
+            break;
+        case Friend::Wanjala: // a green scarf
+            collar(rgb(0x2B9348), rgb(0x237A3B), 4.4f);
+            rod({6, -18, 14}, {0, -5, 18}, 3.0f, rgb(0x2B9348));
+            break;
+        case Friend::Okello: // round spectacles and a walking stick
+            for (const float z : {-1.0f, 1.0f})
+                for (int i = 0; i < 12; ++i) {
+                    const float t = static_cast<float>(i) / 12.0f * kTau;
+                    ball({29.5f, -33 + std::sin(t) * 5.4f, z * 7.5f + std::cos(t) * 5.0f},
+                         {1, 1.4f, 1.4f}, pal::kInk);
+                }
+            rod({30, 0, 20}, {26, -42, 18}, 2.0f, rgb(0x8A5A2B));
+            break;
+        case Friend::Jjajja:
+            collar(rgb(0xE0A82E), rgb(0xB8322A), 4.6f);
+            break;
+        case Friend::Opio:
+            ball({15, -42, 0}, {11, 6, 11}, rgb(0xD98E3A));
+            break;
+        case Friend::Akello:
+            collar(rgb(0xD7263D), rgb(0xE8D7B0), 3.0f);
+            break;
         }
-        break;
-    case Friend::Wanjala: // green and gold scarf
-        ellipse({head.x - 6, head.y + 11}, 12, 5, rgb(0x2B9348));
-        DrawRectangleRounded({head.x - 16, head.y + 10, 7, 16}, 0.5f, 4, rgb(0x2B9348));
-        DrawRectangle(static_cast<int>(head.x - 16), static_cast<int>(head.y + 20), 7, 3,
-                      rgb(0xFFBA08));
-        break;
-    }
+    }));
     rlPopMatrix();
 }
 
 void Art::drawUmbra(Vec2 c, const UmbraPose& p, float time) {
-    // A drifting cloak of smoke: a hood, a long draped body and a ragged hem
-    // that never holds still. No face, only two ember eyes under the hood.
-    const float s = p.scale;
+    // A drifting cloak of smoke: a hood, and folds of cloth hanging in a ring that
+    // never hold still. No face, only two ember eyes inside the hood.
     const bool asleep = p.mood == 3;
     const bool eating = p.mood == 2;
-    const float a = p.alpha;
+    const Color cloth = pal::kShadow;
+    const Color edge = mix(pal::kShadow, pal::kShadowEdge, 0.75f);
+    solid::nextModel();
     rlPushMatrix();
     rlTranslatef(c.x, c.y, 0);
-    rlScalef(s, s, 1);
+    rlScalef(p.scale, p.scale, p.scale);
 
     if (asleep) {
-        // Heavy and settled: the cloak lies in folds, a solid heap to stand on.
-        const float breathe = 1.0f + 0.03f * std::sin(time * 1.8f);
-        for (int pass = 0; pass < 2; ++pass) {
-            const float grow = pass == 0 ? 3.0f : 0.0f;
-            const Color col = fade(pass == 0 ? pal::kShadowEdge : pal::kShadow, a);
-            ellipse({0, 9}, 32 + grow, 11 + grow, col);
-            ellipse({-10, 0}, 19 + grow, 15 * breathe + grow, col);
-            ellipse({11, 1}, 18 + grow, 14 * breathe + grow, col);
-            ellipse({0, -4}, 17 + grow, 14 * breathe + grow, col);
-        }
-        for (int i = -1; i <= 1; ++i) // folds in the cloth
-            DrawSplineSegmentBezierQuadratic(
-                {static_cast<float>(i) * 13.0f, -6}, {static_cast<float>(i) * 16.0f + 4, 4},
-                {static_cast<float>(i) * 19.0f, 15}, 2.0f, fade(pal::kShadowEdge, 0.8f * a));
-        for (int e = -1; e <= 1; e += 2) // embers banked for the night
-            DrawLineEx({static_cast<float>(e) * 7.0f - 4, -3},
-                       {static_cast<float>(e) * 7.0f + 4, -3}, 2.4f,
-                       fade(pal::kEmber, (0.45f + 0.15f * std::sin(time * 1.8f)) * a));
-        // Countdown ring: how long until Umbra wakes.
-        if (p.sleepFraction > 0.0f)
-            DrawRing({0, 0}, 38.0f, 42.0f, -90.0f, -90.0f + 360.0f * p.sleepFraction, 40,
-                     fade(pal::kFfene, 0.85f * a));
+        // Heavy and settled: a solid heap to stand on. 64 x 40, like its body.
+        const float breathe = 1.0f + 0.025f * std::sin(time * 1.8f);
+        rlScalef(1, breathe, 1);
+        solid::draw(solid::cached("umbra asleep", [&] {
+            ball({0, 7, 0}, {33, 13, 25}, cloth);
+            ball({-10, -1, 0}, {20, 18, 20}, cloth);
+            ball({11, 0, 2}, {19, 17, 19}, edge);
+            ball({0, -5, 3}, {18, 15, 17}, cloth);
+            for (int i = 0; i < 12; ++i) {
+                const float a = static_cast<float>(i) / 12.0f * kTau;
+                ball({std::cos(a) * 29, 14, std::sin(a) * 22}, {8, 6, 7}, i % 2 ? cloth : edge);
+            }
+        }));
+        const float ember = 0.55f + 0.2f * std::sin(time * 1.8f);
+        for (const float s : {-1.0f, 1.0f})
+            rod({s * 9 - 3.5f, -4, 19.5f}, {s * 9 + 3.5f, -4, 19.5f}, 1.3f,
+                mix(cloth, pal::kEmber, ember), 1.0f);
         rlPopMatrix();
+        if (p.sleepFraction > 0.0f) { // how long until it wakes: a ring, facing you
+            rlPushMatrix();
+            rlTranslatef(c.x, c.y, 40);
+            const float s = p.scale;
+            DrawRing({0, 0}, 39.0f * s, 43.0f * s, -90.0f, -90.0f + 360.0f * p.sleepFraction, 40,
+                     fade(pal::kFfene, 0.9f));
+            rlPopMatrix();
+        }
         return;
     }
 
     const float hurry = p.mood == 1 ? 2.4f : 1.0f;
-    // Loose wisps peeling away behind the hem.
-    for (int i = 0; i < 6; ++i) {
-        const float f = std::fmod(time * 0.45f * hurry + static_cast<float>(i) / 6.0f, 1.0f);
-        const float x =
-            -22.0f + 44.0f * hash01(i, 7) + std::sin(time * 2 + static_cast<float>(i)) * 5;
-        DrawCircleV({x - p.lookX * 14.0f * f, 20.0f + 22.0f * f}, 7.0f * (1.0f - f) + 1.0f,
-                    fade(pal::kShadow, 0.5f * (1.0f - f) * a));
+    const float look = p.lookX;
+    rlRotatef(-look * 26.0f, 0, 1, 0); // it turns to what it is looking at
+    solid::draw(solid::cached("umbra hood", [&] {
+        ball({0, -15, 0}, {16.5f, 16, 16}, cloth);
+        ball({0, 0, 0}, {15, 20, 14}, cloth);
+        ball({0, -13, 7.5f}, {11.5f, 10, 9.5f}, rgb(0x050408)); // the dark inside
+        ball({0, -27, -3}, {8, 6, 9}, edge);
+    }));
+    constexpr int kFolds = 14;
+    for (int i = 0; i < kFolds; ++i) {
+        const float a = static_cast<float>(i) / kFolds * kTau;
+        const float spread = (eating ? 1.35f + 0.3f * p.chew : 1.0f) * (p.full ? 1.18f : 1.0f);
+        const float sway = std::sin(time * 2.6f * hurry + a * 2.0f) * 3.5f;
+        const float hem = 22.0f + std::sin(time * 3.1f + a * 3.0f) * 4.5f;
+        const Vec3 top{std::cos(a) * 11, -12, std::sin(a) * 10};
+        const Vec3 low{std::cos(a) * 24 * spread + sway, hem, std::sin(a) * 20 * spread};
+        rod(top, low, 5.6f, i % 2 ? cloth : edge);
+        ball(low, {6.2f, 7.5f, 6.2f}, i % 2 ? cloth : edge);
     }
-    // The cloak, built from vertical strips whose lower ends sway: rim, then fill.
-    constexpr int kStrips = 11;
-    for (int pass = 0; pass < 2; ++pass) {
-        const Color col = fade(pass == 0 ? pal::kShadowEdge : pal::kShadow, a);
-        const float grow = pass == 0 ? 4.5f : 0.0f;
-        for (int i = 0; i < kStrips; ++i) {
-            const float u = static_cast<float>(i) / (kStrips - 1) * 2.0f - 1.0f; // -1..1
-            const float sway = std::sin(time * 2.6f * hurry + u * 4.0f) * 4.0f - p.lookX * 5.0f;
-            const float spread = eating ? 1.35f + 0.25f * p.chew : 1.0f; // it opens to swallow
-            const float hem = 25.0f - 7.0f * u * u + std::sin(time * 3.1f + u * 9.0f) * 4.0f;
-            const Vec2 top{u * 12.0f, -14.0f + 5.0f * u * u};
-            const Vec2 low{u * 25.0f * spread + sway, hem};
-            DrawLineEx(rv(top), rv(low), 9.5f + grow, col);
-            DrawCircleV(rv(low), (4.4f + grow * 0.5f) * (i % 2 ? 1.0f : 0.7f), col);
-        }
-        ellipse({p.lookX * 2.0f, -15}, 16.5f + grow * 0.6f, 15.5f + grow * 0.6f, col); // hood
+    if (p.full) ball({0, 6, 0}, {22, 17, 19}, cloth);
+    if (eating) // the inside glows while it swallows the paint
+        ball({0, 6, 14}, {9 + 4 * p.chew, 8 + 4 * p.chew, 7}, pal::kEmber, 1.0f);
+    for (int i = 0; i < 5; ++i) { // wisps peeling away
+        const float f = std::fmod(time * 0.45f * hurry + static_cast<float>(i) / 5.0f, 1.0f);
+        const float r = 6.0f * (1.0f - f);
+        ball({-18.0f + 36.0f * hash01(i, 7) - look * 14 * f, 24 + 20 * f, 8 - 16 * hash01(i, 8)},
+             {r, r, r}, edge);
     }
-    if (p.full) { // the cloak bulges after a meal
-        const float swell = 1.0f + 0.05f * std::sin(time * 2.0f);
-        ellipse({0, 8}, 21 * swell, 15 * swell, fade(pal::kShadowEdge, 0.55f * a));
-        ellipse({0, 7.5f}, 18.5f * swell, 13 * swell, fade(pal::kShadow, a));
-    }
-    if (eating) { // the inside of the cloak glows while it swallows the paint
-        ellipse({0, 9}, 11.0f + 5.0f * p.chew, 9.0f + 5.0f * p.chew, fade(rgb(0x6E1F12), a));
-        ellipse({0, 10}, 6.5f + 4.0f * p.chew, 5.5f + 4.0f * p.chew, fade(pal::kEmber, 0.75f * a));
-    }
-    // Darkness under the hood, then the eyes: they flare when it wants something.
-    ellipse({p.lookX * 3.0f, -13}, 12.5f, 9.5f, fade(rgb(0x08070C), a));
-    const float flare = p.mood == 1 || p.mood == 4 ? 1.35f : (p.full ? 0.75f : 1.0f);
-    const float flicker = 0.9f + 0.1f * std::sin(time * 11.0f);
+    // The eyes flare when it wants something, and droop when it is full.
+    const float flare = p.mood == 1 || p.mood == 4 ? 1.35f : 1.0f;
     const float blink = std::fmod(time, 4.3f) < 0.12f ? 0.15f : 1.0f;
-    const float eyeH = (p.full ? 1.6f : (p.mood == 1 ? 2.2f : 3.1f)) * blink;
-    for (int e = -1; e <= 1; e += 2) {
-        const Vec2 ec{static_cast<float>(e) * 6.4f + p.lookX * 4.0f, -13.5f};
-        ellipse(ec, 4.8f * flare, (eyeH + 2.0f) * flare, fade(pal::kEmber, 0.22f * flicker * a));
-        ellipse(ec, 2.6f * flare, eyeH * flare, fade(pal::kEmber, flicker * a));
-        ellipse(ec, 1.1f * flare, eyeH * 0.5f * flare, fade(rgb(0xFFE0A0), a));
+    const float tall = (p.full ? 1.7f : 3.4f) * blink * flare;
+    for (const float s : {-1.0f, 1.0f}) {
+        ball({s * 5.6f, -13.5f, 16.0f}, {3.5f * flare, tall + 0.6f, 2.0f}, pal::kEmber, 1.0f);
+        ball({s * 5.6f, -13.5f, 17.4f}, {1.7f * flare, tall * 0.6f, 1.4f}, rgb(0xFFE6A8), 1.0f);
     }
     rlPopMatrix();
 }
 
 void Art::drawTether(Vec2 from, Vec2 to, float time, float alpha) {
-    // A drooping, rippling thread of shadow between Kato and Umbra.
-    constexpr int kSegs = 14;
-    Vec2 prev = from;
-    for (int i = 1; i <= kSegs; ++i) {
-        const float t = static_cast<float>(i) / kSegs;
+    // A drooping, rippling thread of beads between Kato and Umbra.
+    constexpr int kBeads = 12;
+    for (int i = 1; i < kBeads; ++i) {
+        const float t = static_cast<float>(i) / kBeads;
         Vec2 p = lerp(from, to, t);
-        p.y += std::sin(t * kPi) * 18.0f;                                   // sag
-        p.x += std::sin(time * 4.0f + t * 9.0f) * 2.5f * std::sin(t * kPi); // ripple
-        DrawLineEx(rv(prev), rv(p), 4.0f - 2.5f * t,
-                   fade(pal::kShadow, alpha * (0.55f - 0.25f * t)));
-        prev = p;
+        p.y += std::sin(t * kPi) * 18.0f;
+        p.x += std::sin(time * 4.0f + t * 9.0f) * 2.5f * std::sin(t * kPi);
+        const float r = (2.6f - 1.4f * t) * alpha;
+        ball({p.x, p.y, -4.0f}, {r, r, r}, pal::kShadowEdge);
     }
 }
 
 void Art::drawFfene(Vec2 c, float time, float scale) {
     const float bob = std::sin(time * 3.0f) * 3.0f;
-    const Vec2 p{c.x, c.y + bob};
-    const float s = scale;
-    // Glow
-    DrawCircleV(rv(p), 22 * s, fade(pal::kFfene, 0.18f + 0.06f * std::sin(time * 5)));
-    // A jackfruit bulb: golden, slightly lumpy, with a highlight and seed tip
-    ellipse(p, 11.5f * s, 14.5f * s, rgb(0xB8741A));
-    ellipse(p, 10.0f * s, 13.0f * s, pal::kFfene);
-    ellipse({p.x + 3 * s, p.y + 3 * s}, 6 * s, 8 * s, rgb(0xF5A800));
-    ellipse({p.x - 3.5f * s, p.y - 5 * s}, 3 * s, 4.5f * s, fade(WHITE, 0.6f));
-    ellipse({p.x + 1 * s, p.y - 12 * s}, 3 * s, 2.2f * s, rgb(0x7A4A24));
-    // Sparkle
-    const float sp = std::fmod(time * 0.7f, 1.0f);
-    if (sp < 0.25f) {
-        const float r = std::sin(sp / 0.25f * kPi) * 6.0f * s;
-        DrawLineEx({p.x + 10 * s - r, p.y - 10 * s}, {p.x + 10 * s + r, p.y - 10 * s}, 2, WHITE);
-        DrawLineEx({p.x + 10 * s, p.y - 10 * s - r}, {p.x + 10 * s, p.y - 10 * s + r}, 2, WHITE);
-    }
+    solid::nextModel();
+    rlPushMatrix();
+    rlTranslatef(c.x, c.y + bob, 0);
+    rlRotatef(time * 50.0f, 0, 1, 0);
+    rlScalef(scale, scale, scale);
+    solid::draw(
+        solid::cached("ffene",
+                      [] {
+                          ball({0, 0, 0}, {10.5f, 13.5f, 10.5f}, pal::kFfene);
+                          for (int row = -3; row <= 3; ++row) // its knobbly skin
+                              for (int i = 0; i < 9; ++i) {
+                                  const float v = static_cast<float>(row) * 0.4f;
+                                  const float a =
+                                      (static_cast<float>(i) + (row % 2 ? 0.5f : 0.0f)) / 9 * kTau;
+                                  ball({std::cos(a) * std::cos(v) * 10.4f, std::sin(v) * 13.4f,
+                                        std::sin(a) * std::cos(v) * 10.4f},
+                                       {2, 2, 2}, (i + row) % 2 ? rgb(0xE29A12) : rgb(0xF7C646));
+                              }
+                          rod({0, -12, 0}, {2, -19, 0}, 1.8f, rgb(0x7A4A24));
+                          ball({6, -18, 0}, {5.5f, 1.4f, 3}, pal::kMatooke);
+                      }),
+        WHITE, 0.25f);
+    rlPopMatrix();
 }
 
 void Art::drawTuber(Vec2 c, float time, float scale) {
-    const float s = scale;
-    const float bob = std::sin(time * 2.6f) * 2.0f * s;
-    const Vec2 p{c.x, c.y + bob};
-    DrawCircleV(rv(p), 20 * s, fade(rgb(0xD06A86), 0.14f + 0.05f * std::sin(time * 4)));
+    const float bob = std::sin(time * 2.6f) * 2.0f * scale;
+    solid::nextModel();
     rlPushMatrix();
-    rlTranslatef(p.x, p.y, 0);
+    rlTranslatef(c.x, c.y + bob, 0);
+    rlRotatef(std::sin(time * 0.9f) * 35.0f, 0, 1, 0);
     rlRotatef(-18.0f, 0, 0, 1);
-    // Two leaves sprouting from the top (heart-shaped, like sweet-potato leaves).
-    for (int side = -1; side <= 1; side += 2) {
-        const float sway = std::sin(time * 3.0f + static_cast<float>(side)) * 0.12f;
-        rlPushMatrix();
-        rlTranslatef(-11 * s, -4 * s, 0);
-        rlRotatef((static_cast<float>(side) * 35.0f - 55.0f + sway * 57.3f), 0, 0, 1);
-        ellipse({0, -7 * s}, 3.6f * s, 7.0f * s, pal::kLeafDark);
-        ellipse({0, -7 * s}, 2.8f * s, 6.0f * s, rgb(0x4E8C3A));
-        rlPopMatrix();
-    }
-    // The tuber: a lumpy purple-red spindle with a pale highlight and "eyes".
-    ellipse({0, 0}, 14.5f * s, 8.5f * s, rgb(0x5E1E30));
-    ellipse({0, 0}, 13.0f * s, 7.2f * s, rgb(0x9C3D54));
-    ellipse({3 * s, 1.5f * s}, 8 * s, 4.5f * s, rgb(0xB24A62));
-    ellipse({-4 * s, -3 * s}, 5 * s, 1.8f * s, fade(WHITE, 0.4f));
-    for (int i = 0; i < 3; ++i)
-        DrawCircleV({(-4.0f + static_cast<float>(i) * 5.0f) * s, (i == 1 ? 3.0f : 1.0f) * s},
-                    0.9f * s, rgb(0x5E1E30));
-    DrawLineEx({13 * s, 1 * s}, {19 * s, 3 * s}, 1.0f * s, rgb(0x7A4A24)); // a root tail
+    rlScalef(scale, scale, scale);
+    solid::draw(solid::cached(
+                    "tuber",
+                    [] {
+                        ball({0, 0, 0}, {13.5f, 7.8f, 8.2f}, rgb(0xA8425C));
+                        ball({8, 1, 0}, {8, 5.2f, 5.6f}, rgb(0xB9506A));
+                        cone({13, 1, 0}, {23, 4, 0}, 3.2f, rgb(0xA8425C));
+                        for (int i = 0; i < 4; ++i)
+                            ball({-6.0f + 5.0f * static_cast<float>(i), i % 2 ? -5.0f : 2.0f, 6.6f},
+                                 {1.1f, 0.8f, 1.1f}, rgb(0x6E2238));
+                        for (int i = 0; i < 4; ++i) {
+                            const float a = static_cast<float>(i) / 4 * kTau + 0.4f;
+                            rod({-11, -3, 0}, {-17, -9 + 3 * std::cos(a), 7 * std::sin(a)}, 0.9f,
+                                pal::kLeafDark);
+                            ball({-19, -10 + 4 * std::cos(a), 8 * std::sin(a)}, {5.5f, 2.2f, 4.2f},
+                                 i % 2 ? rgb(0x4E8C3A) : rgb(0x66A84A));
+                        }
+                    }),
+                WHITE, 0.18f);
     rlPopMatrix();
 }
 
@@ -882,104 +874,72 @@ void Art::drawBubble(Vec2 tail, Bubble what, float alpha, float time) {
     }
 }
 
-void Art::drawVillageHome(Vec2 foot, int style) {
-    // Earth-plaster facade colours: pale clay, with red ochre, charcoal and
-    // white for the painted bands.
-    static const Color kClay[3] = {rgb(0xB9835A), rgb(0xA8704A), rgb(0xC4915F)};
-    static const Color kOchre[3] = {rgb(0x9E3B22), rgb(0x8A2E1C), rgb(0xA8462A)};
+void Art::villageHome(Vec3 f, int style) {
+    // A painted earth house: pale clay walls with ochre, charcoal and white bands,
+    // wooden beams, and a fire glowing in the doorway.
+    static const Color kClay[3] = {rgb(0xC48F62), rgb(0xB57C52), rgb(0xCF9E6A)};
+    static const Color kOchre[3] = {rgb(0xA8442A), rgb(0x963624), rgb(0xB24E30)};
     const Color clay = kClay[style % 3];
     const Color ochre = kOchre[style % 3];
-    const Color charcoal = rgb(0x2A1A14);
-    const Color chalk = rgb(0xF2E6D0);
+    const Color charcoal = rgb(0x33221A);
+    const Color chalk = rgb(0xF4EAD6);
     const float w = 168.0f;
     const float h = 132.0f;
-    const Rect wall{foot.x - w * 0.5f, foot.y - h, w, h};
-
-    // Wooden beams sticking out of the top (like Sahelian mud-brick walls).
-    for (int i = 0; i < 5; ++i) {
-        const float x = wall.x + 14 + static_cast<float>(i) * (w - 28) / 4.0f;
-        DrawRectangleRec({x - 3, wall.y - 10, 6, 16}, rgb(0x6A4424));
+    const float front = f.z; // the wall people stand in front of
+    const float back = f.z - 90.0f;
+    const float mid = (front + back) * 0.5f;
+    const float side = (w - 56.0f) * 0.5f;
+    for (const float s : {-1.0f, 1.0f}) // the wall, left and right of the door
+        box({f.x + s * (28 + side * 0.5f), f.y - h * 0.5f, mid}, {side, h, front - back}, clay);
+    box({f.x, f.y - 103, mid}, {57, 58, front - back}, clay);
+    box({f.x, f.y - h - 2, mid}, {w + 10, 8, front - back + 10}, mix(clay, WHITE, 0.15f));
+    for (int i = 0; i < 6; ++i) // beams
+        rod({f.x - 70 + 28.0f * static_cast<float>(i), f.y - h + 12, back},
+            {f.x - 70 + 28.0f * static_cast<float>(i), f.y - h + 12, front + 13}, 3.6f,
+            rgb(0x6A4424));
+    box({f.x, f.y - 100, front + 1}, {w - 4, 22, 3}, ochre);
+    for (int i = 0; i < 11; ++i) {
+        const float x = f.x - 70 + 14.0f * static_cast<float>(i);
+        cone({x, f.y - 92, front + 2}, {x, f.y - 109, front + 2}, 5.6f, i % 2 ? charcoal : chalk);
     }
-    // The wall itself, with soft rounded top corners (hand-smoothed plaster).
-    DrawRectangleRounded(rr(wall.expanded(3)), 0.12f, 6, fade(charcoal, 0.6f));
-    DrawRectangleRounded(rr(wall), 0.12f, 6, clay);
-    DrawRectangleRec({wall.x, wall.y + 6, w, 4}, fade(WHITE, 0.12f));
-
-    // Top band: a row of triangles, black and white, outlined in ochre.
-    const float bandY = wall.y + 16;
-    DrawRectangleRec({wall.x + 6, bandY - 2, w - 12, 20}, ochre);
-    for (float x = wall.x + 8; x + 14 <= wall.right() - 8; x += 14) {
-        DrawTriangle({x, bandY + 16}, {x + 14, bandY + 16}, {x + 7, bandY}, charcoal);
-        DrawTriangle({x + 3.5f, bandY + 16}, {x + 10.5f, bandY + 16}, {x + 7, bandY + 7}, chalk);
-    }
-    // Lower band: lozenges (diamonds) and dots.
-    const float lowY = foot.y - 26;
-    DrawRectangleRec({wall.x + 6, lowY - 8, w - 12, 16}, charcoal);
-    for (float x = wall.x + 14; x < wall.right() - 10; x += 16) {
-        DrawTriangle({x - 6, lowY}, {x + 6, lowY}, {x, lowY - 6}, chalk);
-        DrawTriangle({x - 6, lowY}, {x, lowY + 6}, {x + 6, lowY}, chalk);
-        DrawCircleV({x + 8, lowY}, 1.6f, ochre);
-    }
-
-    // The arched doorway, glowing warm from a fire inside.
-    const float dw = 56.0f;
-    const float dh = 74.0f;
-    const Vec2 dc{foot.x, foot.y - dh + dw * 0.5f};
-    DrawCircleV(rv(dc), dw * 0.5f + 4, chalk);
-    DrawRectangleRec({foot.x - dw * 0.5f - 4, dc.y, dw + 8, foot.y - dc.y}, chalk);
-    DrawCircleV(rv(dc), dw * 0.5f, rgb(0x2A100A));
-    DrawRectangleRec({foot.x - dw * 0.5f, dc.y, dw, foot.y - dc.y}, rgb(0x2A100A));
-    for (int k = 5; k >= 1; --k) // the fire's glow, strongest near the floor
-        DrawCircleV({foot.x, foot.y - 10}, 6.0f * static_cast<float>(k),
-                    fade(pal::kDawn, 0.07f * static_cast<float>(6 - k)));
-
-    // A woven mat in front, calabash bowls on one side, tubers on the other.
-    ellipse({foot.x, foot.y - 2}, 54, 6, fade(charcoal, 0.6f));
-    for (int i = 0; i < 6; ++i)
-        ellipse({foot.x, foot.y - 2}, 52 - static_cast<float>(i) * 8.0f,
-                5.0f - static_cast<float>(i) * 0.6f, i % 2 ? rgb(0xC9A15A) : rgb(0x9C7A3A));
-    for (int i = 0; i < 2; ++i) {
-        const Vec2 b{wall.x + 20 + static_cast<float>(i) * 16, foot.y - 2};
-        DrawCircleSector(rv(b), 9 - static_cast<float>(i) * 2, 0, 180, 12, charcoal);
-        DrawCircleSector(rv(b), 7.5f - static_cast<float>(i) * 2, 0, 180, 12, rgb(0xD98E3A));
-    }
+    for (const float s : {-1.0f, 1.0f})
+        for (int i = 0; i < 3; ++i) {
+            const Vec3 at{f.x + s * (39 + 15.0f * static_cast<float>(i)), f.y - 30, front + 1};
+            ball(at, {5.5f, 5.5f, 2.5f}, i % 2 ? ochre : chalk);
+            ball({at.x, at.y + 15, at.z}, {3, 3, 2}, charcoal);
+        }
+    for (const float s : {-1.0f, 1.0f})
+        rod({f.x + s * 29, f.y, front + 1}, {f.x + s * 29, f.y - 74, front + 1}, 3.4f, chalk);
+    rod({f.x - 31, f.y - 75, front + 1}, {f.x + 31, f.y - 75, front + 1}, 3.4f, chalk);
+    box({f.x, f.y - 37, back + 24}, {56, 74, 4}, rgb(0x8A4420)); // firelit inside
+    ball({f.x, f.y - 8, back + 40}, {10, 12, 8}, pal::kDawn);
     for (int i = 0; i < 4; ++i)
-        ellipse({wall.right() - 30 + static_cast<float>(i % 3) * 8,
-                 foot.y - 5 - static_cast<float>(i / 3) * 6},
-                6, 3.5f, rgb(0x9C3D54));
+        ball({f.x + w * 0.5f - 24 + 9.0f * static_cast<float>(i % 3),
+              f.y - 5 - 7.0f * static_cast<float>(i / 3), front + 14},
+             {6.5f, 4, 5}, rgb(0xA8425C));
+    ball({f.x - w * 0.5f + 20, f.y - 6, front + 14}, {10, 7, 10}, rgb(0xD98E3A));
 }
 
-void Art::drawBananaLeaf(Vec2 base, float length, float angle, Color c) {
-    // A banana leaf is a long, wide paddle that arches out and droops, with a
-    // pale midrib and edges torn into strips by the wind.
-    const Vec2 dir{std::cos(angle), std::sin(angle)};
-    constexpr int kSegs = 18;
-    const auto spine = [&](float t) {
-        // Arch up a little, then droop under its own weight.
-        return base + dir * (length * t) +
-               Vec2{0, -std::sin(t * kPi * 0.6f) * length * 0.10f + t * t * length * 0.45f};
-    };
-    const auto width = [&](float t) {
-        return std::sin(std::min(1.0f, 0.12f + t * 0.95f) * kPi) * length * 0.21f;
-    };
-    for (int i = 0; i < kSegs; ++i) {
-        const float t0 = static_cast<float>(i) / kSegs;
-        const float t1 = static_cast<float>(i + 1) / kSegs;
-        const Vec2 a0 = spine(t0);
-        const Vec2 a1 = spine(t1);
-        const Vec2 d = (a1 - a0).normalized();
-        const Vec2 nrm{-d.y, d.x};
-        const float tearL = (i == 11) ? 0.6f : 1.0f; // one or two wind tears
-        const float tearR = (i == 7 || i == 14) ? 0.65f : 1.0f;
-        const Vec2 l0 = a0 + nrm * width(t0);
-        const Vec2 l1 = a1 + nrm * width(t1) * tearL;
-        const Vec2 r0 = a0 - nrm * width(t0);
-        const Vec2 r1 = a1 - nrm * width(t1) * tearR;
-        DrawTriangle(rv(a0), rv(l1), rv(l0), c);
-        DrawTriangle(rv(a0), rv(a1), rv(l1), c);
-        DrawTriangle(rv(a0), rv(r0), rv(r1), mix(c, BLACK, 0.12f));
-        DrawTriangle(rv(a0), rv(r1), rv(a1), mix(c, BLACK, 0.12f));
-        DrawLineEx(rv(a0), rv(a1), 2.0f, mix(c, WHITE, 0.25f)); // midrib
+void Art::matooke(Vec3 f, float height, int seed) {
+    rod(f, {f.x, f.y - height * 0.55f, f.z}, height * 0.075f, rgb(0x7C8A45));
+    rod({f.x, f.y - height * 0.5f, f.z}, {f.x, f.y - height, f.z}, height * 0.055f, rgb(0x8FA04E));
+    const int leaves = 7;
+    for (int i = 0; i < leaves; ++i) {
+        const float a = static_cast<float>(i) / leaves * kTau + hash01(seed, i) * 0.6f;
+        const Color green = mix(rgb(0x3F7E30), rgb(0x7DB84A), hash01(seed, i + 20));
+        const float reach = height * (0.62f + 0.16f * hash01(seed, i + 40));
+        for (int k = 1; k <= 6; ++k) { // a leaf: flat ovals along an arc that rises, then droops
+            const float t = static_cast<float>(k) / 6.0f;
+            const float up = std::sin(t * kPi * 0.62f) * height * 0.30f - t * t * height * 0.30f;
+            const float wide =
+                std::sin(std::min(1.0f, 0.18f + t * 0.85f) * kPi) * height * 0.105f + 1.5f;
+            const Vec3 at{f.x + std::cos(a) * reach * t, f.y - height - up,
+                          f.z + std::sin(a) * reach * t * 0.8f};
+            ball(at,
+                 {height * 0.085f + wide * std::fabs(std::sin(a)), height * 0.014f + 1.0f,
+                  height * 0.05f + wide * std::fabs(std::cos(a))},
+                 green);
+        }
     }
 }
 

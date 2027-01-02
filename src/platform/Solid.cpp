@@ -17,6 +17,7 @@
 
 #include <array>
 #include <cstring>
+#include <map>
 
 namespace lumbra::solid {
 
@@ -175,6 +176,7 @@ struct Kit::Impl {
     ShaderHandle shader;
     Material material{};
     int uvScale = 0, glow = 0, drain = 0, warmth = 0, darkFrom = 0, lamp = 0, lampColor = 0;
+    std::map<std::string, Model> models;
     Recording* recording = nullptr;
     bool inWorld = false;
     int layer = 0;
@@ -268,7 +270,7 @@ void show(const Mesh& mesh, const Matrix& m, Color col, float glow, Vector2 uvSc
     const Matrix page = rlGetMatrixProjection();
     Matrix squeezed = page;
     squeezed.m10 = -0.00004f;
-    squeezed.m14 = 0.96f - 0.03f * static_cast<float>(kit->layer % 62);
+    squeezed.m14 = 0.90f - 0.029f * static_cast<float>(kit->layer % 62);
     rlSetMatrixProjection(squeezed);
     DrawMesh(mesh, kit->material, m);
     rlSetMatrixProjection(page);
@@ -368,6 +370,18 @@ Model bake(const std::function<void()>& drawShapes) {
     return Model(m);
 }
 
+const Model& cached(const std::string& name, const std::function<void()>& drawShapes) {
+    static const Model nothing;
+    if (!kit) return nothing;
+    auto it = kit->models.find(name);
+    if (it == kit->models.end()) it = kit->models.emplace(name, bake(drawShapes)).first;
+    return it->second;
+}
+
+void nextModel() {
+    if (kit) ++kit->layer;
+}
+
 void draw(const Model& model, Color tint, float glow, const Texture2D* texture) {
     if (kit && model) show(model.get(), MatrixIdentity(), tint, glow, {1, 1}, texture);
 }
@@ -396,7 +410,12 @@ WorldView::WorldView(const View3D& v, const Letterbox& lb, Rect frame) {
     look.m15 = 1.0f;
     const double top = 60.0 * static_cast<double>(v.tanHalfFov);
     const double side = top * static_cast<double>(frame.w / frame.h);
-    rlSetMatrixProjection(MatrixFrustum(-side, side, -top, top, 60.0, 9000.0));
+    Matrix lens = MatrixFrustum(-side, side, -top, top, 60.0, 9000.0);
+    // Keep the world in the far half of the depth range. The near half is for the
+    // little models on menus and hints, which are drawn on top afterwards.
+    lens.m10 = 0.5f * lens.m10 + 0.5f * lens.m11;
+    lens.m14 = 0.5f * lens.m14;
+    rlSetMatrixProjection(lens);
     rlSetMatrixModelview(look);
     rlEnableDepthTest();
     rlDisableBackfaceCulling(); // mirrored characters turn their faces inside out

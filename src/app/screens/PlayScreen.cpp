@@ -123,10 +123,6 @@ public:
         }
     }
 
-    void prepare(AppContext& ctx, float alpha) override {
-        renderer_.prepare(*world_, alpha, ctx.view);
-    }
-
     void draw(AppContext& ctx, float alpha) override {
         renderer_.draw(*world_, alpha, ctx.view, preview_, paintMode_);
         UiScope ui(ctx.view);
@@ -148,7 +144,7 @@ private:
 
     void restart(AppContext& ctx) {
         world_ = std::make_unique<World>(*ctx.levels.at(index_).level);
-        renderer_.setLevel(*world_, ctx.view.scale);
+        renderer_.setLevel(*world_);
         renderer_.setMood(story::moodForLevel(index_));
         paintMode_ = false;
         preview_.reset();

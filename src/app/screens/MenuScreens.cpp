@@ -17,6 +17,7 @@
 #include "platform/Audio.hpp"
 #include "platform/Gfx.hpp"
 #include "platform/Input.hpp"
+#include "platform/Solid.hpp"
 #include "platform/Ui.hpp"
 
 #include <cmath>
@@ -71,7 +72,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-//  Title: an animated scene. Kato walks through the burrow at dawn, with
+//  Title: an animated 3D scene. Kato walks over the hillside at dawn, with
 //  Umbra trailing behind on its tether.
 // -----------------------------------------------------------------------------
 enum TitleButton { kPlay = 1, kSettings, kAbout, kCredits, kQuit };
@@ -121,41 +122,29 @@ public:
         UiScope ui(ctx.view);
         const float scroll = t_ * 60.0f;
         drawMenuBackdrop(ctx, t_, scroll);
-        // The burrow tunnel the friends walk through
-        const float floorY = 600.0f;
-        DrawRectangleGradientV(0, 470, 1280, 130, fade(pal::kNight, 0.0f),
-                               fade(pal::kNight, 0.35f));
-        DrawRectangle(0, static_cast<int>(floorY), 1280, 120, pal::kSoil);
-        DrawRectangle(0, static_cast<int>(floorY), 1280, 10, pal::kSoilLight);
-        DrawRectangle(0, static_cast<int>(floorY) - 1, 1280, 2, pal::kInk);
-        for (int i = 0; i < 40; ++i) {
-            float x = std::fmod(static_cast<float>(i) * 61.0f - scroll, 1340.0f);
-            if (x < -30) x += 1340.0f;
-            DrawCircleV({x, floorY + 30 + 60 * hash01(i, 7)}, 2 + 3 * hash01(i, 8), pal::kSoilDark);
+        {
+            const solid::WorldView looking(menuView(), ctx.view);
+            constexpr float kFloor = 600.0f;
+            CritterPose kp; // Kato walks in place; the world goes by
+            kp.squashX = kp.squashY = 2.3f;
+            kp.runAmount = 0.55f;
+            kp.runPhase = t_ * 9.0f;
+            kp.brush = pal::kKitenge[static_cast<int>(t_ / 3) % 5][0];
+            kp.blink = std::fmod(t_, 3.3f) < 0.12f ? 1.0f : 0.0f;
+            kp.expression = Expression::Happy;
+            solid::shadow({400, kFloor}, 74, 0.5f);
+            Art::drawKato({400, kFloor}, kp, t_);
+            const Vec2 umbra{190 + std::sin(t_ * 0.7f) * 12, 395 + std::sin(t_ * 2.2f) * 8};
+            Art::drawTether({365, kFloor - 50}, umbra, t_, 1.4f);
+            UmbraPose kz;
+            kz.scale = 2.0f;
+            kz.lookX = 0.7f;
+            Art::drawUmbra(umbra, kz, t_);
+            // A block that Kato "just painted", going by.
+            const float bx = std::fmod(1900.0f - scroll, 2300.0f) - 300.0f;
+            solid::patternBox({bx, kFloor - 42, -60}, {150, 84, 90}, ctx.art.kitenge(1, 0), WHITE,
+                              0.25f);
         }
-        // Kato walking (in place; the world scrolls past)
-        CritterPose kp;
-        kp.squashX = kp.squashY = 1.6f; // the title shows our hero up close
-        kp.runAmount = 0.55f;
-        kp.runPhase = t_ * 9.0f;
-        kp.brush = pal::kKitenge[static_cast<int>(t_ / 3) % 5][0];
-        kp.blink = std::fmod(t_, 3.3f) < 0.12f ? 1.0f : 0.0f;
-        const Vec2 kato{360, floorY};
-        ellipse({kato.x, floorY - 1}, 34, 7, fade(pal::kNight, 0.3f));
-        Art::drawKato(kato, kp, t_);
-        // Umbra floating behind, on its tether
-        const Vec2 umbra{360 - 150 + std::sin(t_ * 0.7f) * 12,
-                         floorY - 150 + std::sin(t_ * 2.2f) * 8};
-        Art::drawTether({345, floorY - 34}, umbra, t_, 1.0f);
-        UmbraPose kz;
-        kz.scale = 1.5f;
-        kz.lookX = 0.6f;
-        Art::drawUmbra(umbra, kz, t_);
-        // A paint block that Kato "just painted", drifting by
-        const float bx = std::fmod(1400.0f - scroll * 1.0f, 1700.0f) - 200.0f;
-        const Rect block{bx, floorY - 48, 96, 48};
-        DrawRectangleRounded(rr(block.expanded(3)), 0.12f, 4, pal::kInk);
-        DrawTexturePro(ctx.art.kitenge(1, 0), {0, 0, 96, 48}, rr(block), {0, 0}, 0, WHITE);
 
         // Logo + buttons on a soft panel
         drawLogo(ctx, {430, 60}, 1.0f, t_);

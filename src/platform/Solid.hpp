@@ -25,6 +25,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace lumbra::solid {
@@ -54,9 +55,9 @@ public:
     ~Kit();
     Kit(const Kit&) = delete;
     Kit& operator=(const Kit&) = delete;
+    struct Impl; ///< defined in Solid.cpp, so nobody else needs to know what is inside
 
 private:
-    struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 
@@ -76,6 +77,10 @@ void patternBox(Vec3 c, Vec3 size, const Texture2D& pattern, Color tint, float g
 void shadow(Vec2 floor, float radius, float strength, float z = 0.0f);
 
 [[nodiscard]] Model bake(const std::function<void()>& drawShapes);
+/// The model called `name`: baked the first time it is asked for, then reused.
+const Model& cached(const std::string& name, const std::function<void()>& drawShapes);
+/// Start a new model on a flat menu page. It covers the ones drawn before it.
+void nextModel();
 /// Draw a baked model where the current rlPushMatrix/rlTranslatef say.
 /// With a texture, it is multiplied over the model (repeating every 256 px).
 void draw(const Model& model, Color tint = WHITE, float glow = 0.0f,

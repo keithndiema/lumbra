@@ -6,6 +6,7 @@
 
 #include "app/Screen.hpp"
 #include "core/Vec2.hpp"
+#include "core/View3D.hpp"
 
 #include <memory>
 
@@ -28,11 +29,11 @@ std::unique_ptr<Screen> makeStoryScreen(AppContext& ctx, int interlude);
 Command startLevel(const AppContext& ctx, int levelIndex);
 
 // ---- Shared drawing -------------------------------------------------------------
-/// The animated "dawn over the burrow" backdrop used by every menu.
-/// `scroll` moves the parallax layers (the title scene walks to the right).
-void drawMenuBackdrop(const AppContext& ctx, float time, float scroll, bool showGround = true);
-/// A banana plant silhouette: pseudo-stem and fanned, gently swaying leaves.
-void drawBananaPlant(Vec2 base, float height, float time, unsigned char shade);
+/// The village hillside at dawn in 3D, used by every menu.
+/// `scroll` walks past it (the title scene walks to the right).
+void drawMenuBackdrop(const AppContext& ctx, float time, float scroll);
+/// The camera of that backdrop, for screens that put a character into it.
+View3D menuView();
 /// The big "Lumbra" logo with its subtitle.
 void drawLogo(const AppContext& ctx, Vec2 center, float scale, float time);
 /// Dim everything behind an overlay.

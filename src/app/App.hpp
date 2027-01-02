@@ -18,6 +18,7 @@
 #include "platform/Art.hpp"
 #include "platform/Input.hpp"
 #include "platform/RaylibHandles.hpp"
+#include "platform/Solid.hpp"
 #include "platform/Ui.hpp"
 
 #include <memory>
@@ -49,6 +50,7 @@ private:
 
     Options options_;
     std::unique_ptr<rl::Window> window_; // first: everything below needs it
+    std::unique_ptr<solid::Kit> kit_;    // the 3D shapes: after the window, before anything drawn
     std::unique_ptr<Audio> audio_;
     Input input_;
     Ui ui_;

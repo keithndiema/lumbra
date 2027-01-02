@@ -94,6 +94,7 @@ App::App(Options options) : options_(std::move(options)) {
 #endif
     haptics::init();
     audio_ = std::make_unique<Audio>();
+    kit_ = std::make_unique<solid::Kit>();
     ui_.load();
     art_.build();
     levels_.load();
@@ -302,6 +303,7 @@ void App::render(float alpha) {
         BeginTextureMode(captureTarget_.get());
     else
         BeginDrawing();
+    solid::newFrame();
     ClearBackground(rgb(0x140C0A)); // the letterbox bars
     BeginScissorMode(static_cast<int>(lb.destination.x), static_cast<int>(lb.destination.y),
                      static_cast<int>(lb.destination.w + 0.5f),
