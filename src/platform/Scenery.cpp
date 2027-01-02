@@ -37,13 +37,13 @@ void sky(const Rect& f, bool sunrise, float drain) {
 
 void hills(float cx, float floor, float time, bool sunrise) {
     const Color sun = sunrise ? rgb(0xFFD58A) : rgb(0xFFF4C8);
-    ball({cx + (sunrise ? 900.0f : -1100.0f), floor - (sunrise ? 420.0f : 1250.0f), -3600},
+    ball({cx + (sunrise ? 900.0f : -1100.0f), floor - (sunrise ? 420.0f : 1020.0f), -3600},
          {210, 210, 60}, sun, 1.0f);
     for (int i = 0; i < 4; ++i) { // clouds drift slowly
         const float x =
             std::fmod(static_cast<float>(i) * 1350.0f + time * 14.0f, 5400.0f) - 2700.0f;
         rlPushMatrix();
-        rlTranslatef(cx + x, floor - 1050.0f - 230.0f * hash01(i, 3), -3000);
+        rlTranslatef(cx + x, floor - 860.0f - 190.0f * hash01(i, 3), -3000);
         solid::draw(solid::cached("cloud",
                                   [] {
                                       for (int k = 0; k < 7; ++k)
@@ -75,11 +75,12 @@ void hills(float cx, float floor, float time, bool sunrise) {
     rlPopMatrix();
 }
 
-void ground(float x0, float x1, float floor) {
+void ground(float x0, float x1, float floor, float front) {
     const float mid = (x0 + x1) * 0.5f;
     const float w = x1 - x0;
-    box({mid, floor + 160, -170}, {w, 320, 480}, pal::kSoil);
-    box({mid, floor + 5, -170}, {w, 11, 486}, rgb(0x6FA84A));
+    const float back = -560.0f;
+    box({mid, floor + 160, (front + back) * 0.5f}, {w, 320, front - back}, pal::kSoil);
+    box({mid, floor + 5, (front + back) * 0.5f}, {w, 11, front - back + 6}, rgb(0x78B34C));
 }
 
 void matooke(Vec3 foot, float height, int seed) {

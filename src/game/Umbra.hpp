@@ -97,6 +97,7 @@ public:
         std::vector<PaintBlock>* blocks = nullptr;
         const std::vector<Solid>* solids = nullptr; ///< for falling while asleep
         float levelBottom = 0.0f;
+        bool easy = false;  ///< easy mode: slower to notice, slower to eat
         Vec2 groundCarry{}; ///< platform movement under the sleeping body
         /// Would a dragged block fit at this rectangle? The World answers
         /// (walls, gates, other objects, Kato). std::function holds any
@@ -127,6 +128,10 @@ public:
     [[nodiscard]] UmbraSize size() const { return size_; }
     [[nodiscard]] const tuning::UmbraBuild& build() const {
         return tuning::kUmbraBuilds[static_cast<std::size_t>(size_)];
+    }
+    /// How old a block must be before it is noticed.
+    [[nodiscard]] float huntDelay() const {
+        return build().huntDelay * (easy_ ? tuning::kEasySlowdown : 1.0f);
     }
     [[nodiscard]] bool isSmall() const { return size_ == UmbraSize::Small; }
     [[nodiscard]] bool full() const { return full_.running(); }
@@ -166,6 +171,7 @@ private:
     float dragDistance_ = 0.0f;
     Body body_; ///< only used while asleep
     bool releasePending_ = false;
+    bool easy_ = false;
 };
 
 } // namespace lumbra

@@ -29,17 +29,11 @@ using namespace gfx;
 using tuning::kTile;
 
 namespace {
-// 1.15x: characters read clearly on a 6.7" phone; the camera follows vertically.
-constexpr float kWorldZoom = 1.15f;
+// 1.2x: characters read clearly on a 6.7" phone; the camera follows vertically.
+constexpr float kWorldZoom = 1.2f;
 constexpr float kFront = 60.0f;  // how far the ground comes towards you...
 constexpr float kBack = -150.0f; // ...and how far it goes back
 
-bool soilAt(const Level& l, int c, int r) {
-    if (c < 0 || c >= l.cols) return true;
-    if (r < 0) return true;
-    if (r >= l.rows) return false;
-    return l.at(c, r) == TileType::Soil;
-}
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -126,7 +120,7 @@ void WorldRenderer::bakeLevel(const World& world) {
         return l.at(cc, r) == TileType::Soil;
     };
     const Color top = outdoors_ ? rgb(0x78B34C) : mix(pal::kSoilLight, WHITE, 0.10f);
-    const Color wallColor = rgb(0x7A3E28);
+    const Color wallColor = outdoors_ ? rgb(0x6A3220) : rgb(0x59405E); // dusk in the hill
 
     level_ = solid::bake([&] {
         constexpr int kPast = 16; // columns of ground beyond each end of the map
@@ -141,11 +135,10 @@ void WorldRenderer::bakeLevel(const World& world) {
                     if (!outdoors_ || r >= l.rows - 3) {
                         const float shade = outdoors_ ? 0.55f : 0.25f + 0.2f * hash01(c, r, 2);
                         solid::quad({x0, y0, kBack}, {x1, y0, kBack}, {x1, y1, kBack},
-                                    {x0, y1, kBack}, {0, 0, 1},
-                                    mix(wallColor, pal::kSoilDark, shade));
+                                    {x0, y1, kBack}, {0, 0, 1}, mix(wallColor, pal::kNight, shade));
                         if (hash01(c, r, 3) < 0.16f)
                             solid::ball({x0 + 24, y0 + 24, kBack}, {7 + 8 * hash01(c, r, 4), 6, 5},
-                                        mix(wallColor, pal::kSoilLight, 0.35f));
+                                        mix(wallColor, rgb(0xA890B8), 0.30f));
                     }
                     continue;
                 }
@@ -208,7 +201,7 @@ void WorldRenderer::bakeLevel(const World& world) {
                     const Vec3 tip{x + 12 * (hash01(c, k, 7) - 0.5f),
                                    t.y + 20 - 10 * hash01(c, k, 6), z};
                     solid::cone({x, t.bottom(), z}, tip, 5.0f, rgb(0x5B7034));
-                    solid::ball(tip, {1.6f, 2.6f, 1.6f}, rgb(0xF1E8C8));
+                    solid::ball(tip, {2.2f, 3.2f, 2.2f}, rgb(0xFF6A4D), 0.5f); // red: keep away
                 }
                 solid::rod({t.x - 2, t.bottom() - 8, 30}, {t.right() + 2, t.bottom() - 12, 20}, 4,
                            rgb(0x465A28));
@@ -291,6 +284,10 @@ void WorldRenderer::onEvents(const World& world) {
             deathFlash_ = 1.0f;
             particles_.crumbs(e.pos, pal::kKatoSkin, pal::kKatoShade, 18);
             break;
+        case EventType::Rescued:
+            particles_.sparkle(e.pos, pal::kCream, 22);
+            glad_ = 0.6f;
+            break;
         case EventType::PlatePressed:
             particles_.dust(e.pos + Vec2{0, 20}, 5, 0.5f);
             break;
@@ -369,7 +366,7 @@ void WorldRenderer::update(const World& world, float dt) {
                                         : clampv(target.x, halfW, l.widthPx() - halfW);
     target.y = l.heightPx() <= halfH * 2 ? l.heightPx() * 0.5f
                                          : clampv(target.y, halfH, l.heightPx() - halfH);
-    lean_ = damp(lean_, static_cast<float>(p.facing) * 40.0f + p.body.vel.x * 0.28f, 1.6f, dt);
+    lean_ = damp(lean_, static_cast<float>(p.facing) * 12.0f + p.body.vel.x * 0.09f, 1.6f, dt);
     cam_.x = damp(cam_.x, target.x, 3.5f, dt);
     cam_.y = damp(cam_.y, target.y, 3.0f, dt);
 
@@ -402,7 +399,8 @@ void WorldRenderer::update(const World& world, float dt) {
 void WorldRenderer::light(const World& world, float alpha) const {
     const Level& l = world.level();
     solid::Mood m;
-    m.drain = drain_ * 0.72f; // colour drains out of the world as Umbra grows
+    m.drain = drain_ *
+              (l.darkFromCol >= 0 ? 0.25f : 0.62f); // colour drains out of the world as Umbra grows
     m.warmth = mood_.warmth * (1.0f - 0.55f * drain_);
     if (l.darkFromCol >= 0) {
         m.darkFrom = static_cast<float>(l.darkFromCol) * kTile;
@@ -552,11 +550,10 @@ void WorldRenderer::drawCharacters(const World& world, float alpha) const {
         const float near = drawPal(h.foot, friendFromName(h.name.c_str()),
                                    listens && h.hugTime > 0 ? 1.0f : 0.0f, 0.0f);
         const float show = h.hugTime > 0 ? 1.0f : clampv(near * 1.8f - 0.2f, 0.0f, 1.0f);
-        rlPushMatrix();
-        rlTranslatef(0, 0, 58);
-        Art::drawBubble({h.foot.x, h.foot.y - 74}, listens ? Bubble::Listens : Bubble::Presses,
-                        show, time_ + h.foot.x);
-        rlPopMatrix();
+        bubbles_.push_back({{h.foot.x, h.foot.y - 74},
+                            listens ? Bubble::Listens : Bubble::Presses,
+                            show,
+                            time_ + h.foot.x});
     }
     // The village: each one "says" what they would like, in a picture bubble.
     for (const auto& m : world.villagers()) {
@@ -569,19 +566,15 @@ void WorldRenderer::drawCharacters(const World& world, float alpha) const {
         else if (p.food > 0 || !world.food().empty())
             what = Bubble::WantsFood;
         const float show = m.cheer > 0.0f ? 1.0f : clampv(near * 1.8f - 0.2f, 0.0f, 1.0f);
-        rlPushMatrix();
-        rlTranslatef(0, 0, 58);
-        Art::drawBubble({m.foot.x, m.foot.y - 92}, what, show, time_ + m.foot.x);
-        rlPopMatrix();
+        bubbles_.push_back({{m.foot.x, m.foot.y - 92}, what, show, time_ + m.foot.x});
     }
     drawPal(l.friendFoot, friendFromName(l.friendName.c_str()), hugT, 0.0f);
     if (!won && !world.hasEnoughFood()) { // the exit asks for food, in a picture
         const float near = std::fabs(kfoot.x - l.friendFoot.x) / (5 * kTile);
-        rlPushMatrix();
-        rlTranslatef(0, 0, 58);
-        Art::drawBubble({l.friendFoot.x, l.friendFoot.y - 74}, Bubble::NeedFood,
-                        clampv(1.5f - near, 0.0f, 1.0f), time_);
-        rlPopMatrix();
+        bubbles_.push_back({{l.friendFoot.x, l.friendFoot.y - 74},
+                            Bubble::NeedFood,
+                            clampv(1.5f - near, 0.0f, 1.0f),
+                            time_});
     }
 
     // Food for the village
@@ -681,6 +674,7 @@ void WorldRenderer::drawPaintHelp(const World& world, float alpha,
 void WorldRenderer::draw(const World& world, float alpha, const Letterbox& lb,
                          const std::optional<PaintPreview>& preview, bool paintMode) {
     paintMode_ = paintMode;
+    bubbles_.clear();
     light(world, alpha);
     const Rect canvas{0, 0, kVirtualWidth, kVirtualHeight};
     Camera2D ui{};
@@ -688,7 +682,7 @@ void WorldRenderer::draw(const World& world, float alpha, const Letterbox& lb,
     ui.zoom = lb.scale;
     BeginMode2D(ui);
     if (outdoors_)
-        scenery::sky(canvas, false, drain_);
+        scenery::sky(canvas, false, drain_ * 0.8f);
     else
         DrawRectangleRec(rr(canvas), rgb(0x1A0E0C));
     EndMode2D();
@@ -703,7 +697,7 @@ void WorldRenderer::draw(const World& world, float alpha, const Letterbox& lb,
                 scenery::matooke({static_cast<float>(i) * 420.0f + 160.0f * hash01(i, 71), floor,
                                   -260.0f - 150.0f * hash01(i, 72)},
                                  210.0f + 90.0f * hash01(i, 73), i + 8);
-            scenery::ground(-900, l.widthPx() + 900, floor + 4);
+            scenery::ground(-1200, l.widthPx() + 1200, floor, kBack - 4);
         }
         solid::draw(level_, WHITE, 0.0f, &art_.soilNoise());
         drawGatesAndPlates(world);
@@ -724,6 +718,10 @@ void WorldRenderer::draw(const World& world, float alpha, const Letterbox& lb,
     const Texture2D& v = art_.vignette();
     DrawTexturePro(v, {0, 0, static_cast<float>(v.width), static_cast<float>(v.height)}, rr(canvas),
                    {0, 0}, 0, fade(WHITE, outdoors_ ? 0.45f : 0.9f));
+    // Speech bubbles are drawn flat on top, where their speaker appears on screen.
+    solid::setMood({});
+    for (const auto& b : bubbles_)
+        Art::drawBubble(worldToScreen(b.tail), b.what, b.alpha, b.time);
     if (deathFlash_ > 0.0f) DrawRectangleRec(rr(canvas), fade(rgb(0xC0392B), deathFlash_ * 0.35f));
     EndMode2D();
 }

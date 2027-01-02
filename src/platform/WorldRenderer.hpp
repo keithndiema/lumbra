@@ -19,6 +19,7 @@
 #include "core/View3D.hpp"
 #include "game/Story.hpp"
 #include "game/World.hpp"
+#include "platform/Art.hpp"
 #include "platform/Particles.hpp"
 #include "platform/RaylibHandles.hpp"
 #include "platform/Solid.hpp"
@@ -87,6 +88,13 @@ private:
         bool hatch = false; ///< part of a horizontal trapdoor in the floor
     };
     std::vector<GateColumn> gates_;
+    struct Saying {
+        Vec2 tail;
+        Bubble what;
+        float alpha;
+        float time;
+    };
+    mutable std::vector<Saying> bubbles_; ///< filled while drawing characters, shown last
 
     // Presentation state
     Vec2 cam_{640, 360};

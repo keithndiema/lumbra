@@ -36,6 +36,7 @@ struct SaveData {
     float sfxVolume = 0.8f;
     float musicVolume = 0.6f;
     bool touchControls = true; ///< show on-screen buttons on touch devices
+    bool easy = true;          ///< easy mode; on unless the player asks for the challenge
     bool seenIntro = false;
     int storySeen = 0; ///< bit i set = story interlude i has been shown
 

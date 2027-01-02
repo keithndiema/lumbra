@@ -673,20 +673,23 @@ void Art::drawUmbra(Vec2 c, const UmbraPose& p, float time) {
             rod({s * 9 - 3.5f, -4, 19.5f}, {s * 9 + 3.5f, -4, 19.5f}, 1.3f,
                 mix(cloth, pal::kEmber, ember), 1.0f);
         rlPopMatrix();
-        if (p.sleepFraction > 0.0f) { // how long until it wakes: a ring, facing you
-            rlPushMatrix();
-            rlTranslatef(c.x, c.y, 40);
-            const float s = p.scale;
-            DrawRing({0, 0}, 39.0f * s, 43.0f * s, -90.0f, -90.0f + 360.0f * p.sleepFraction, 40,
-                     fade(pal::kFfene, 0.9f));
-            rlPopMatrix();
+        if (p.sleepFraction > 0.0f) { // how long until it wakes: a crown of lights going out
+            constexpr int kLights = 14;
+            for (int i = 0; i < kLights; ++i) {
+                const float a = static_cast<float>(i) / kLights * kTau - kPi * 0.5f;
+                const bool on = static_cast<float>(i) < p.sleepFraction * kLights;
+                const float r = (on ? 3.4f : 1.6f) * p.scale;
+                ball({c.x + std::cos(a) * 34 * p.scale,
+                      c.y - (34 - 5 * std::sin(time * 2)) * p.scale, std::sin(a) * 20 * p.scale},
+                     {r, r, r}, on ? pal::kFfene : pal::kShadowEdge, on ? 1.0f : 0.0f);
+            }
         }
         return;
     }
 
     const float hurry = p.mood == 1 ? 2.4f : 1.0f;
     const float look = p.lookX;
-    rlRotatef(-look * 26.0f, 0, 1, 0); // it turns to what it is looking at
+    rlRotatef(look * 26.0f, 0, 1, 0); // it turns to what it is looking at
     solid::draw(solid::cached("umbra hood", [&] {
         ball({0, -15, 0}, {16.5f, 16, 16}, cloth);
         ball({0, 0, 0}, {15, 20, 14}, cloth);

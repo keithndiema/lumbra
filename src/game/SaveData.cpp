@@ -45,6 +45,7 @@ std::string SaveData::serialize() const {
     os << "sfx_volume=" << sfxVolume << "\n";
     os << "music_volume=" << musicVolume << "\n";
     os << "touch=" << (touchControls ? 1 : 0) << "\n";
+    os << "easy=" << (easy ? 1 : 0) << "\n";
     os << "seen_intro=" << (seenIntro ? 1 : 0) << "\n";
     os << "story_seen=" << storySeen << "\n";
     return os.str();
@@ -97,6 +98,8 @@ SaveData SaveData::parse(std::string_view text) {
             asBool(d.haptics);
         } else if (key == "touch") {
             asBool(d.touchControls);
+        } else if (key == "easy") {
+            asBool(d.easy);
         } else if (key == "seen_intro") {
             asBool(d.seenIntro);
         } else if (key == "story_seen") {

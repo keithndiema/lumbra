@@ -111,7 +111,10 @@ enum class WorldStatus { Playing, Won, Dead };
 
 class World {
 public:
-    explicit World(Level level);
+    /// `easy` is easy mode: Umbra is slower, a fall only takes Kato back to the
+    /// last safe place, and paint or jackfruit that is used up comes back. So it
+    /// is impossible to get stuck.
+    explicit World(Level level, bool easy = false);
 
     void step(const InputFrame& input);
 
@@ -160,6 +163,7 @@ private:
     void updateVillagers(float dt);
     [[nodiscard]] bool blockFits(const Rect& r, int blockId) const;
     void die();
+    void rememberSafePlace(float dt);
     Vec2 carryFor(const Body& body) const;
 
     Level level_;
@@ -185,6 +189,9 @@ private:
     bool platePressed_ = false;
     int nextBlockId_ = 1;
     float needFoodCooldown_ = 0.0f;
+    bool easy_ = false;
+    Rect safePlace_;
+    float safeTime_ = 0.0f;
     Vec2 umbraCarry_{};
 };
 

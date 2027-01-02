@@ -101,7 +101,7 @@ PaintBlock* Umbra::nearestHuntable(std::vector<PaintBlock>& blocks) const {
     PaintBlock* best = nullptr;
     float bestD = std::numeric_limits<float>::max();
     for (auto& b : blocks) {
-        if (b.age < build().huntDelay || b.eaten >= 1.0f) continue;
+        if (b.age < huntDelay() || b.eaten >= 1.0f) continue;
         float d = 0.0f;
         if (b.barrier) {
             // Part of the level: only a hungry shadow close enough goes for it.
@@ -136,6 +136,7 @@ void Umbra::releaseTarget(std::vector<PaintBlock>* blocks) {
 // or counts down is multiplied by it.
 void Umbra::update(float dt, const View& view, std::vector<GameEvent>& events) {
     prevPos_ = pos_;
+    easy_ = view.easy;
     bobPhase_ += dt;
     if (releasePending_) {
         releaseTarget(view.blocks);
@@ -225,7 +226,7 @@ void Umbra::updateEat(float dt, const View& view, std::vector<GameEvent>& events
         return;
     }
     b->beingEaten = true;
-    b->eaten = std::min(1.0f, b->eaten + dt / build().eatTime);
+    b->eaten = std::min(1.0f, b->eaten + dt / (build().eatTime * (easy_ ? kEasySlowdown : 1.0f)));
     // Hover over the bitten edge as it moves along the block.
     const Rect solid = b->solidRect();
     const float edgeX = b->eatFromLeft ? solid.left() + 10.0f : solid.right() - 10.0f;

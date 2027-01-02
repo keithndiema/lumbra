@@ -19,8 +19,9 @@ namespace lumbra::scenery {
 void sky(const Rect& frame, bool sunrise, float drain = 0.0f);
 /// Sun, clouds and two rows of round green hills, far behind the action.
 void hills(float centerX, float floor, float time, bool sunrise);
-/// A strip of ground with grass, from x0 to x1.
-void ground(float x0, float x1, float floor);
+/// A strip of ground with grass, from x0 to x1. `front` is how far it comes
+/// towards you: in a level it stays behind the play area, so pits stay open.
+void ground(float x0, float x1, float floor, float front = 70.0f);
 /// A matooke plant standing at `foot`. `seed` varies its leaves.
 void matooke(Vec3 foot, float height, int seed);
 

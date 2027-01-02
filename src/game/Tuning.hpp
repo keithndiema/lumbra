@@ -87,6 +87,11 @@ inline constexpr float kUmbraDragSpeed = 150.0f;     ///< how fast it drags a bl
 inline constexpr float kUmbraDragMax = 8.0f * kTile; ///< it gives up after this far
 inline constexpr float kUmbraShoveInterval = 0.25f;  ///< scraping sound/particles rate
 
+// Easy mode: Umbra takes its time, and mistakes cost very little.
+inline constexpr float kEasySlowdown = 1.8f;   ///< it notices and eats this much slower
+inline constexpr float kEasyParTime = 1.7f;    ///< and the time star is this much kinder
+inline constexpr float kSafeStandTime = 0.15f; ///< stand this long and the spot is remembered
+
 // ---- Level objects ----------------------------------------------------------------
 inline constexpr float kPlatformSpeed = 100.0f;
 inline constexpr float kPlatformDwell = 0.7f; ///< pause at each end so stepping on/off is fair

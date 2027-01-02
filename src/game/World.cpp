@@ -52,9 +52,10 @@ const char* describe(PaintRejection r) {
     return "";
 }
 
-World::World(Level level) : level_(std::move(level)) {
+World::World(Level level, bool easy) : level_(std::move(level)), easy_(easy) {
     player_.body.box = Rect::fromBottomCenter(level_.playerFoot, kPlayerW, kPlayerH);
     player_.prevBox = player_.body.box;
+    safePlace_ = player_.body.box;
     ink_ = level_.ink;
     inkCapacity_ = level_.ink;
     if (level_.umbraSpawn)
@@ -254,8 +255,30 @@ Vec2 World::carryFor(const Body& body) const {
     return {};
 }
 
+void World::rememberSafePlace(float dt) {
+    // Safe = standing on the ground itself (not on paint, which can be eaten),
+    // with ground under the spots just left and right of Kato too.
+    const Body& b = player_.body;
+    bool safe = b.onGround && b.groundKind == SolidKind::Tile;
+    for (const float x : {b.box.left() - kTile * 0.6f, b.box.right() + kTile * 0.6f}) {
+        const int c = static_cast<int>(std::floor(x / kTile));
+        const int r = static_cast<int>(std::floor((b.box.bottom() + 2.0f) / kTile));
+        safe = safe && level_.at(c, r) == TileType::Soil && level_.at(c, r - 1) != TileType::Thorns;
+    }
+    safeTime_ = safe ? safeTime_ + dt : 0.0f;
+    if (safeTime_ >= kSafeStandTime) safePlace_ = b.box;
+}
+
 void World::die() {
     if (status_ != WorldStatus::Playing) return;
+    if (easy_) { // no harm done: back to solid ground, and carry on
+        player_.body.box = player_.prevBox = safePlace_;
+        player_.body.vel = {};
+        player_.body.onGround = true;
+        player_.body.groundKind = SolidKind::Tile;
+        events_.push_back({EventType::Rescued, safePlace_.center(), 0.0f});
+        return;
+    }
     status_ = WorldStatus::Dead;
     statusTime_ = 0.0f;
     events_.push_back({EventType::Death, player_.body.box.center(), 0.0f});
@@ -277,6 +300,7 @@ void World::step(const InputFrame& input) {
         if (input.paint) tryPaint(*input.paint, true);
         if (input.feedPressed) tryFeed();
         updatePlayer(input, dt);
+        if (easy_) rememberSafePlace(dt);
     } else if (status_ == WorldStatus::Won) {
         // Let Kato settle into the hug: no input, just gravity.
         updatePlayer(InputFrame{}, dt);
@@ -295,6 +319,7 @@ void World::step(const InputFrame& input) {
         std::remove_if(blocks_.begin(), blocks_.end(), [this](const PaintBlock& b) {
             if (b.eaten >= 1.0f) {
                 events_.push_back({EventType::BlockEaten, b.rect.center(), 0.0f});
+                if (easy_ && !b.barrier) ink_ = std::min(inkCapacity_, ink_ + paintCost(b.rect));
                 return true;
             }
             return false;
@@ -407,6 +432,7 @@ void World::updateUmbra(float dt) {
     view.katoCenter = player_.body.box.center();
     view.katoFacing = player_.facing;
     view.blocks = &blocks_;
+    view.easy = easy_;
     view.levelBottom = level_.heightPx() + kFallDeathMargin;
     // A lambda that captures `this`: Umbra can ask "does a block fit
     // here?" without knowing anything about tiles, gates or Kato.
@@ -419,7 +445,10 @@ void World::updateUmbra(float dt) {
         gatherSolids(kb.box.expanded(kTile), scratchSolids_, false);
         view.solids = &scratchSolids_;
     }
+    const bool slept = umbra_->asleep();
     umbra_->update(dt, view, events_);
+    // Easy mode: when it wakes up, Kato finds the jackfruit again and can retry.
+    if (easy_ && slept && !umbra_->asleep() && player_.fruit == 0) player_.fruit = 1;
     umbraCarry_ = umbra_->asleep() ? umbra_->center() - before : Vec2{};
 }
 

@@ -31,6 +31,7 @@ enum class EventType {
     PlateReleased,
     Hug, ///< level complete
     Death,
+    Rescued,       ///< easy mode: a fall ends where Kato last stood safely
     Full,          ///< Umbra finished a block and is full (drags instead of eating)
     Shove,         ///< Umbra drags a block a little further (strength = block id)
     FoodCollected, ///< strength = food now carried
