@@ -12,7 +12,14 @@
 #include "core/MathUtil.hpp"
 #include "platform/Gfx.hpp"
 
+#if defined(__GNUC__) // raylib's own header warns about itself; that is not ours to fix
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include <raymath.h>
+#pragma GCC diagnostic pop
+#else
+#include <raymath.h>
+#endif
 #include <rlgl.h>
 
 #include <array>
@@ -79,7 +86,7 @@ void main() {
     vec4 base = TEX(texture0, uv * uvScale) * colDiffuse * tint;
     vec3 n = normalize(normal);
     // The sun: from above (y is down), from the left and from the front.
-    float sun = max(dot(n, normalize(vec3(-0.45, -0.8, 0.62))), 0.0);
+    float sun = max(dot(n, normalize(vec3(-0.42, -0.72, 0.80))), 0.0);
     // The sky lights what faces up, the red soil what faces down.
     vec3 sky = mix(vec3(0.50, 0.56, 0.72), vec3(0.62, 0.58, 0.60), warmth);
     vec3 earth = mix(vec3(0.26, 0.27, 0.36), vec3(0.40, 0.28, 0.24), warmth);
@@ -171,8 +178,8 @@ Matrix along(Vec3 from, Vec3 to, float radius) {
 } // namespace
 
 struct Kit::Impl {
-    Model ball, smallBall, box, rod, cone;
-    Shape ballShape, smallBallShape, boxShape, rodShape, coneShape;
+    Model bigBall, ball, smallBall, box, rod, cone;
+    Shape bigBallShape, ballShape, smallBallShape, boxShape, rodShape, coneShape;
     ShaderHandle shader;
     Material material{};
     int uvScale = 0, glow = 0, drain = 0, warmth = 0, darkFrom = 0, lamp = 0, lampColor = 0;
@@ -188,11 +195,13 @@ Kit::Impl* kit = nullptr; // the one Kit, while it lives
 
 Kit::Kit() : impl_(std::make_unique<Impl>()) {
     Impl& k = *impl_;
+    k.bigBall = Model(GenMeshSphere(1.0f, 30, 40));
     k.ball = Model(GenMeshSphere(1.0f, 14, 20));
     k.smallBall = Model(GenMeshSphere(1.0f, 7, 9));
     k.box = Model(GenMeshCube(1.0f, 1.0f, 1.0f));
     k.rod = Model(GenMeshCylinder(1.0f, 1.0f, 12));
     k.cone = Model(GenMeshCone(1.0f, 1.0f, 12));
+    k.bigBallShape = shapeOf(k.bigBall.get());
     k.ballShape = shapeOf(k.ball.get());
     k.smallBallShape = shapeOf(k.smallBall.get());
     k.boxShape = shapeOf(k.box.get());
@@ -299,10 +308,21 @@ void place(const Mesh& mesh, const Shape& shape, const Matrix& m, Color col, flo
 
 void ball(Vec3 c, Vec3 r, Color col, float glow) {
     if (!kit) return;
-    const bool small = std::max({r.x, r.y, r.z}) < 7.0f;
-    place(small ? kit->smallBall.get() : kit->ball.get(),
-          small ? kit->smallBallShape : kit->ballShape,
-          axes({r.x, 0, 0}, {0, r.y, 0}, {0, 0, r.z}, c), col, glow);
+    // More corners for big ones, fewer for small ones: nobody can see the difference.
+    const float size = std::max({r.x, r.y, r.z});
+    const Model& m = size > 90.0f ? kit->bigBall : (size < 7.0f ? kit->smallBall : kit->ball);
+    const Shape& shape =
+        size > 90.0f ? kit->bigBallShape : (size < 7.0f ? kit->smallBallShape : kit->ballShape);
+    place(m.get(), shape, axes({r.x, 0, 0}, {0, r.y, 0}, {0, 0, r.z}, c), col, glow);
+}
+void leaf(Vec3 from, Vec3 to, float width, float thick, Color col, float glow) {
+    if (!kit) return;
+    const Vec3 half = (to - from) * 0.5f;
+    const Vec3 across = cross(half.normalized(), Vec3{0, 1, 0}).normalized();
+    place(
+        kit->ball.get(), kit->ballShape,
+        axes(half, cross(half.normalized(), across) * thick, across * (width * 0.5f), from + half),
+        col, glow);
 }
 void box(Vec3 c, Vec3 size, Color col, float glow) {
     if (!kit) return;

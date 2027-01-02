@@ -921,25 +921,34 @@ void Art::villageHome(Vec3 f, int style) {
 }
 
 void Art::matooke(Vec3 f, float height, int seed) {
-    rod(f, {f.x, f.y - height * 0.55f, f.z}, height * 0.075f, rgb(0x7C8A45));
-    rod({f.x, f.y - height * 0.5f, f.z}, {f.x, f.y - height, f.z}, height * 0.055f, rgb(0x8FA04E));
-    const int leaves = 7;
+    const float stem = height * 0.62f;
+    rod(f, {f.x, f.y - stem * 0.6f, f.z}, height * 0.062f, rgb(0x8A9650));
+    rod({f.x, f.y - stem * 0.55f, f.z}, {f.x, f.y - stem, f.z}, height * 0.05f, rgb(0x9DAE5A));
+    const int leaves = 9;
     for (int i = 0; i < leaves; ++i) {
-        const float a = static_cast<float>(i) / leaves * kTau + hash01(seed, i) * 0.6f;
-        const Color green = mix(rgb(0x3F7E30), rgb(0x7DB84A), hash01(seed, i + 20));
-        const float reach = height * (0.62f + 0.16f * hash01(seed, i + 40));
-        for (int k = 1; k <= 6; ++k) { // a leaf: flat ovals along an arc that rises, then droops
-            const float t = static_cast<float>(k) / 6.0f;
-            const float up = std::sin(t * kPi * 0.62f) * height * 0.30f - t * t * height * 0.30f;
-            const float wide =
-                std::sin(std::min(1.0f, 0.18f + t * 0.85f) * kPi) * height * 0.105f + 1.5f;
-            const Vec3 at{f.x + std::cos(a) * reach * t, f.y - height - up,
-                          f.z + std::sin(a) * reach * t * 0.8f};
-            ball(at,
-                 {height * 0.085f + wide * std::fabs(std::sin(a)), height * 0.014f + 1.0f,
-                  height * 0.05f + wide * std::fabs(std::cos(a))},
-                 green);
+        const float a = (static_cast<float>(i) + 0.5f * hash01(seed, i)) / leaves * kTau;
+        const Color green = mix(rgb(0x3E8432), rgb(0x86C452), hash01(seed, i + 20));
+        const float reach = height * (0.52f + 0.14f * hash01(seed, i + 40));
+        const float rise = height * (0.34f + 0.16f * hash01(seed, i + 60));
+        // A long paddle that rises, arches over and droops, in five joined pieces.
+        const auto spine = [&](float t) {
+            return Vec3{f.x + std::cos(a) * reach * t,
+                        f.y - stem - rise * std::sin(t * kPi * 0.72f) + height * 0.16f * t * t,
+                        f.z + std::sin(a) * reach * t};
+        };
+        for (int k = 0; k < 5; ++k) {
+            const float t0 = static_cast<float>(k) / 5.0f;
+            const float wide = height * 0.19f * std::sin((0.16f + t0 * 0.74f) * kPi);
+            solid::leaf(spine(std::max(0.0f, t0 - 0.09f)), spine(t0 + 0.29f), wide, height * 0.012f,
+                        mix(green, WHITE, k % 2 ? 0.06f : 0.0f));
         }
+    }
+    for (int i = 0; i < 9; ++i) { // a bunch of green bananas
+        const float a = static_cast<float>(i) * 2.1f;
+        ball({f.x + height * 0.10f + height * 0.03f * std::cos(a),
+              f.y - stem * 0.86f + height * 0.02f * static_cast<float>(i),
+              f.z + height * (0.05f + 0.03f * std::sin(a))},
+             {height * 0.02f, height * 0.035f, height * 0.02f}, rgb(0xA9C957));
     }
 }
 

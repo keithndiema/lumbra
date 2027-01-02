@@ -69,6 +69,8 @@ void ball(Vec3 c, Vec3 radii, Color col, float glow = 0.0f);
 void box(Vec3 c, Vec3 size, Color col, float glow = 0.0f);
 void rod(Vec3 from, Vec3 to, float radius, Color col, float glow = 0.0f);
 void cone(Vec3 base, Vec3 tip, float radius, Color col, float glow = 0.0f);
+/// A flat oval from `from` to `to`, `width` across: leaves and ears.
+void leaf(Vec3 from, Vec3 to, float width, float thick, Color col, float glow = 0.0f);
 /// Four corners in order round the edge, facing `normal`.
 void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal, Color col);
 /// A box covered in a repeating pattern (64 px per repeat): painted blocks.
