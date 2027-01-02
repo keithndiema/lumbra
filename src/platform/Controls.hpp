@@ -33,7 +33,6 @@ struct ControlState {
     bool jumpPressed = false;
     bool feedPressed = false;
     bool pausePressed = false;
-    bool paintToggled = false;
     bool restartPressed = false;
     bool hintPressed = false;
     std::optional<Rect> paintDrag;     ///< in progress (virtual coordinates)
@@ -42,17 +41,18 @@ struct ControlState {
 
 class Controls {
 public:
-    enum class Btn { Left, Right, Jump, Paint, Feed, Pause, Hint, Count };
+    enum class Btn { Left, Right, Jump, Feed, Pause, Hint, Count };
 
     /// Configure which buttons exist for this level.
-    void configure(bool touchVisible, bool hasInk, bool hasFeed);
+    void configure(bool touchVisible, bool hasFeed);
     /// Forget which finger owns which control (call when input stops reaching
     /// us, e.g. while paused: Android reuses finger ids, so a stale owner would
     /// make the next unrelated touch act like the D-pad).
     void releaseAll();
     /// Read input (once per simulation step).
-    ControlState update(const Input& in, bool paintMode, float dt);
-    void draw(const Ui& ui, bool paintMode, bool canFeed, int fruit, float time) const;
+    /// With `canPaint`, a finger anywhere on the world starts a paint drag.
+    ControlState update(const Input& in, bool canPaint, float dt);
+    void draw(const Ui& ui, bool canFeed, int fruit, float time) const;
 
     [[nodiscard]] bool touchVisible() const { return touchVisible_; }
     /// Is this virtual point on top of any on-screen control? (No painting there.)
@@ -81,7 +81,6 @@ private:
     Vec2 paintNow_;
     bool configured_ = false;
     bool touchVisible_ = false;
-    bool hasInk_ = false;
     bool hasFeed_ = false;
 };
 

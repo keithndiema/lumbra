@@ -60,14 +60,27 @@ public:
             return;
         }
 
-        controls_.configure(ctx.touchUi(), level().hasPaint(), !level().fruits.empty());
+        controls_.configure(ctx.touchUi(), !level().fruits.empty());
         if (!focused) controls_.releaseAll();
-        ControlState cs = focused ? controls_.update(ctx.input, paintMode_, dt) : ControlState{};
+        ControlState cs =
+            focused ? controls_.update(ctx.input, level().hasPaint(), dt) : ControlState{};
 
         if (cs.pausePressed && world_->status() == WorldStatus::Playing) {
             ctx.audio.play(Sfx::Click);
             ctx.go(Push{ScreenId::Pause});
             return;
+        }
+        if (helpOffered() && !showing_) { // "show me how"
+            bool tapped = ctx.input.keyPressed(KEY_V);
+            for (const auto& p : ctx.input.pointers())
+                tapped = tapped || (p.pressed && showMe_.contains(p.pos));
+            if (tapped) {
+                ctx.audio.play(Sfx::Click);
+                showing_ = true;
+                showTime_ = 0.0f;
+                restart(ctx);
+                return;
+            }
         }
         if (cs.hintPressed) { // toggle the hint banner (skipping the chapter card)
             const float start = story::startsChapter(index_) && deaths_ == 0 ? kCardTime : 0.3f;
@@ -78,11 +91,6 @@ public:
             restart(ctx);
             return;
         }
-        if (cs.paintToggled && level().hasPaint()) {
-            paintMode_ = !paintMode_;
-            ctx.audio.play(Sfx::Click, 0.7f, paintMode_ ? 1.2f : 0.9f);
-        }
-
         // ---- Build this step's input ---------------------------------------------
         InputFrame in;
         in.moveX = cs.moveX;
@@ -104,7 +112,13 @@ public:
             if (!o.accepted) showToast(describe(o.reason));
             in.paint = r;
         }
-        if (pilot_) in = pilot_->next(*world_); // --autoplay: the verified solution plays
+        if (showing_ && (cs.jumpPressed || std::fabs(cs.moveX) > 0.5f) && showTime_ > 0.6f) {
+            showing_ = false; // the player has seen enough and takes over
+            restart(ctx);
+            return;
+        }
+        showTime_ += dt;
+        if (pilot_) in = pilot_->next(*world_); // the verified solution plays
 
         // ---- Simulate -------------------------------------------------------------
         world_->step(in);
@@ -119,15 +133,20 @@ public:
         } else if (world_->status() == WorldStatus::Won && !completed_ &&
                    world_->statusTime() > 1.4f) {
             completed_ = true;
-            finishLevel(ctx);
+            if (showing_) { // that was the robot: now it is the player's turn
+                showing_ = false;
+                restart(ctx);
+            } else {
+                finishLevel(ctx);
+            }
         }
     }
 
     void draw(AppContext& ctx, float alpha) override {
-        renderer_.draw(*world_, alpha, ctx.view, preview_, paintMode_);
+        renderer_.draw(*world_, alpha, ctx.view, preview_);
         UiScope ui(ctx.view);
         drawHud(ctx);
-        controls_.draw(ctx.ui, paintMode_, world_->canFeed(), world_->player().fruit, time_);
+        controls_.draw(ctx.ui, world_->canFeed(), world_->player().fruit, time_);
         if (world_->status() == WorldStatus::Dead)
             DrawRectangle(
                 0, 0, 1280, 720,
@@ -143,16 +162,24 @@ private:
     [[nodiscard]] const Level& level() const { return world_->level(); }
 
     void restart(AppContext& ctx) {
-        world_ = std::make_unique<World>(*ctx.levels.at(index_).level);
+        // The robot player shows its solution under the normal rules.
+        world_ = std::make_unique<World>(*ctx.levels.at(index_).level,
+                                         ctx.save.easy && !showing_ && !ctx.options.autoplay);
         renderer_.setLevel(*world_);
         renderer_.setMood(story::moodForLevel(index_));
-        paintMode_ = false;
         preview_.reset();
         completed_ = false;
         if (deaths_ > 0) restartFade_ = 1.0f;
-        if (ctx.options.autoplay)
+        pilot_.reset();
+        if (ctx.options.autoplay || showing_)
             if (auto s = script::solutionFor(ctx.levels.at(index_).file))
                 pilot_.emplace(std::move(*s));
+    }
+
+    /// After a few mishaps, or a long time, offer to show how it is done.
+    [[nodiscard]] bool helpOffered() const {
+        return !pilot_ && world_->status() == WorldStatus::Playing &&
+               (mishaps_ >= 2 || world_->time() > 45.0f);
     }
 
     void showToast(std::string msg) {
@@ -226,7 +253,13 @@ private:
                 a.play(Sfx::Hug);
                 ctx.haptic(40);
                 break;
+            case EventType::Rescued:
+                ++mishaps_;
+                a.play(Sfx::Hurt, 0.6f, 1.2f);
+                ctx.haptic(35);
+                break;
             case EventType::Death:
+                ++mishaps_;
                 a.play(Sfx::Hurt);
                 ctx.haptic(60);
                 break;
@@ -328,7 +361,8 @@ private:
         r.levelIndex = index_;
         r.seconds = world_->time();
         r.deaths = deaths_;
-        r.stars = computeStars(deaths_, r.seconds, level().parSeconds);
+        r.stars = computeStars(deaths_, r.seconds,
+                               level().parSeconds * (ctx.save.easy ? tuning::kEasyParTime : 1.0f));
         r.food = world_->player().foodGathered;
         r.foodTotal = world_->foodTotal();
         if (!ctx.options.autoplay) { // a robot's run should not unlock or score anything
@@ -406,22 +440,13 @@ private:
             if (left > 0.0f) DrawRing(rv(c), 14, 18, -90, -90 + 360 * left, 32, pal::kFfene);
         }
 
-        // Paint mode: a glowing frame and a reminder
-        if (paintMode_) {
-            const float p = 0.5f + 0.5f * std::sin(time_ * 4.0f);
-            DrawRectangleLinesEx({4, 4, 1272, 712}, 5, fade(pal::kTeal, 0.45f + 0.3f * p));
-            const char* tip = controls_.touchVisible()
-                                  ? "Paint mode - drag on the burrow to paint a block"
-                                  : "Paint mode - drag with the mouse to paint a block";
-            ui.text(tip, {640, 86}, 22, pal::kCream, Align::Center, true);
-            if (preview_) {
-                if (preview_->valid)
-                    std::snprintf(buf, sizeof buf, "ink %.1f", static_cast<double>(preview_->cost));
-                else
-                    std::snprintf(buf, sizeof buf, "%s", preview_->reason);
-                ui.text(buf, {640, 116}, 22, preview_->valid ? pal::kGood : pal::kBad,
-                        Align::Center, true);
-            }
+        if (preview_) { // while painting: how much it costs, or why it cannot be
+            if (preview_->valid)
+                std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(preview_->cost));
+            else
+                std::snprintf(buf, sizeof buf, "%s", preview_->reason);
+            ui.text(buf, {640, 150}, 26, preview_->valid ? pal::kGood : pal::kBad, Align::Center,
+                    true);
         }
 
         // Chapter card: a quiet title at the start of each chapter, then the hint.
@@ -462,7 +487,7 @@ private:
                 }
             }
             if (!controls_.touchVisible())
-                ui.text("Arrows  Space  Q paint  E feed  R  P", {640, r.y + 113}, 15,
+                ui.text("Arrows   Space   drag to paint   E feed", {640, r.y + 113}, 15,
                         fade(pal::kInk, 0.7f), Align::Center);
         }
         // Toast
@@ -474,9 +499,14 @@ private:
             Ui::panel(r, fade(pal::kNight, 0.8f * a), 23, false);
             ui.text(toast_.c_str(), {640, r.y + 11}, 24, fade(pal::kCream, a), Align::Center);
         }
-        if (pilot_) {
-            ui.text("AUTOPLAY - the verified solution", {640, 176}, 18, fade(pal::kCream, 0.8f),
+        if (showing_) {
+            ui.text("Watch. Press any way to play yourself.", {640, 176}, 20, pal::kCream,
                     Align::Center, true);
+        } else if (helpOffered()) {
+            const float glow = 0.5f + 0.5f * std::sin(time_ * 4.0f);
+            Ui::panel(showMe_, mix(pal::kDawn, pal::kCream, glow * 0.5f), 26, true);
+            Ui::icon(Icon::Play, {showMe_.x + 34, showMe_.center().y}, 26, pal::kInk);
+            ui.text("Show me", {showMe_.x + 62, showMe_.y + 14}, 24, pal::kInk);
         }
     }
 
@@ -492,7 +522,10 @@ private:
     float hintAge_ = 0.0f;
     float restartFade_ = 0.0f;
     int deaths_ = 0;
-    bool paintMode_ = false;
+    int mishaps_ = 0;      ///< falls and restarts, easy mode included
+    bool showing_ = false; ///< the robot player is showing how
+    float showTime_ = 0.0f;
+    Rect showMe_{1066, 92, 190, 54};
     bool completed_ = false;
 };
 

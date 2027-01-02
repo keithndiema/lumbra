@@ -58,7 +58,7 @@ public:
     /// Draw everything. `alpha` interpolates between the last two sim steps.
     /// `lb` maps the virtual 1280x720 canvas onto the physical screen.
     void draw(const World& world, float alpha, const Letterbox& lb,
-              const std::optional<PaintPreview>& preview, bool paintMode);
+              const std::optional<PaintPreview>& preview);
 
     [[nodiscard]] Vec2 screenToWorld(Vec2 virt) const;
     [[nodiscard]] Vec2 worldToScreen(Vec2 world) const;
@@ -115,7 +115,7 @@ private:
     float drain_ = 0.0f; ///< 0 = full colour, 1 = ash grey (follows Umbra's size)
     float upset_ = 0.0f; ///< > 0 while Kato watches the work being eaten or pushed
     float glad_ = 0.0f;  ///< > 0 after something kind happens
-    bool paintMode_ = false;
+    bool painting_ = false;
     story::Mood mood_{};
     int lastFruit_ = 0;
 };

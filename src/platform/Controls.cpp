@@ -20,22 +20,19 @@ namespace lumbra {
 
 using namespace gfx;
 
-void Controls::configure(bool touchVisible, bool hasInk, bool hasFeed) {
+void Controls::configure(bool touchVisible, bool hasFeed) {
     // PlayScreen calls this every frame. Only a real change of layout may drop
     // finger ownership; otherwise a held ◀ ▶, JUMP or paint drag would be
     // forgotten one frame after it started.
-    const bool changed =
-        !configured_ || touchVisible != touchVisible_ || hasInk != hasInk_ || hasFeed != hasFeed_;
+    const bool changed = !configured_ || touchVisible != touchVisible_ || hasFeed != hasFeed_;
     configured_ = true;
     touchVisible_ = touchVisible;
-    hasInk_ = hasInk;
     hasFeed_ = hasFeed;
     // Thumb-sized circles in the bedrock band at the bottom of the screen.
     b(Btn::Left) = {{92, 650}, 58, true};
     b(Btn::Right) = {{232, 650}, 58, true};
     b(Btn::Jump) = {{1186, 640}, 66, true};
     b(Btn::Feed) = {{1036, 656}, 50, hasFeed};
-    b(Btn::Paint) = {{hasFeed ? 896.0f : 1036.0f, 656}, 50, hasInk};
     b(Btn::Pause) = {{1236, 44}, 32, true};
     b(Btn::Hint) = {{1160, 44}, 32, true};
     if (changed) releaseAll();
@@ -65,7 +62,7 @@ bool Controls::overButton(Vec2 p) const {
     return hit(p).has_value();
 }
 
-ControlState Controls::update(const Input& in, bool paintMode, float dt) {
+ControlState Controls::update(const Input& in, bool canPaint, float dt) {
     ControlState cs;
 
     // ---- Keyboard ----------------------------------------------------------------
@@ -76,7 +73,6 @@ ControlState Controls::update(const Input& in, bool paintMode, float dt) {
     cs.jumpPressed = in.keyPressed(KEY_SPACE) || in.keyPressed(KEY_UP) || in.keyPressed(KEY_W) ||
                      in.keyPressed(KEY_Z);
     cs.feedPressed = in.keyPressed(KEY_E) || in.keyPressed(KEY_F) || in.keyPressed(KEY_X);
-    cs.paintToggled = in.keyPressed(KEY_Q) || in.keyPressed(KEY_TAB) || in.keyPressed(KEY_C);
     cs.pausePressed = in.keyPressed(KEY_P) || in.backPressed();
     cs.restartPressed = in.keyPressed(KEY_R);
     cs.hintPressed = in.keyPressed(KEY_H);
@@ -102,9 +98,6 @@ ControlState Controls::update(const Input& in, bool paintMode, float dt) {
                 case Btn::Feed:
                     cs.feedPressed = true;
                     break;
-                case Btn::Paint:
-                    cs.paintToggled = true;
-                    break;
                 case Btn::Pause:
                     cs.pausePressed = true;
                     break;
@@ -115,8 +108,8 @@ ControlState Controls::update(const Input& in, bool paintMode, float dt) {
                     break;
                 }
                 b(*which).glow = 1.0f;
-            } else if ((paintMode || p.rightButton) && paintOwner_ < 0) {
-                // A finger on the world, in paint mode: start a paint drag.
+            } else if (canPaint && paintOwner_ < 0) {
+                // A finger (or the mouse) on the world: start a paint drag.
                 paintOwner_ = p.id;
                 paintStart_ = p.pos;
             }
@@ -150,7 +143,7 @@ ControlState Controls::update(const Input& in, bool paintMode, float dt) {
     return cs;
 }
 
-void Controls::draw(const Ui& ui, bool paintMode, bool canFeed, int fruit, float time) const {
+void Controls::draw(const Ui& ui, bool canFeed, int fruit, float time) const {
     const auto circle = [&](Btn which, Icon icon, Color accent, bool active) {
         const auto& s = b(which);
         if (!s.enabled) return;
@@ -171,7 +164,6 @@ void Controls::draw(const Ui& ui, bool paintMode, bool canFeed, int fruit, float
     circle(Btn::Left, Icon::ArrowLeft, pal::kCream, false);
     circle(Btn::Right, Icon::ArrowRight, pal::kCream, false);
     circle(Btn::Jump, Icon::ArrowUp, pal::kDawn, false);
-    circle(Btn::Paint, Icon::Brush, rgb(0x1FA39A), paintMode);
     if (b(Btn::Feed).enabled) {
         const bool ready = canFeed;
         circle(Btn::Feed, Icon::Ffene, pal::kFfene, ready);
@@ -191,9 +183,6 @@ void Controls::draw(const Ui& ui, bool paintMode, bool canFeed, int fruit, float
     // Labels under the action buttons help first-time players.
     ui.text("JUMP", {b(Btn::Jump).center.x, b(Btn::Jump).center.y + 40}, 15,
             fade(pal::kCream, 0.75f), Align::Center);
-    if (b(Btn::Paint).enabled)
-        ui.text("PAINT", {b(Btn::Paint).center.x, b(Btn::Paint).center.y + 32}, 15,
-                fade(pal::kCream, 0.75f), Align::Center);
     if (b(Btn::Feed).enabled)
         ui.text("FEED", {b(Btn::Feed).center.x, b(Btn::Feed).center.y + 32}, 15,
                 fade(pal::kCream, 0.75f), Align::Center);

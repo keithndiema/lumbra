@@ -105,6 +105,7 @@ enum SettingsButton {
     kMusic,
     kHaptics,
     kTouch,
+    kEasy,
     kSfxDown,
     kSfxUp,
     kMusicDown,
@@ -123,13 +124,14 @@ public:
                      ButtonStyle::Secondary);
         buttons_.add(kTouch, {x + 280, 240, 260, 58}, "Touch buttons", Icon::Hand,
                      ButtonStyle::Secondary);
-        buttons_.add(kSfxDown, {x + 230, 322, 56, 56}, "", Icon::ArrowLeft, ButtonStyle::Round);
-        buttons_.add(kSfxUp, {x + 484, 322, 56, 56}, "", Icon::ArrowRight, ButtonStyle::Round);
-        buttons_.add(kMusicDown, {x + 230, 392, 56, 56}, "", Icon::ArrowLeft, ButtonStyle::Round);
-        buttons_.add(kMusicUp, {x + 484, 392, 56, 56}, "", Icon::ArrowRight, ButtonStyle::Round);
-        buttons_.add(kReset, {x, 470, 260, 56}, "Reset progress", Icon::Restart,
+        buttons_.add(kEasy, {x, 310, 540, 58}, "Easy mode", Icon::Heart, ButtonStyle::Secondary);
+        buttons_.add(kSfxDown, {x + 230, 388, 56, 56}, "", Icon::ArrowLeft, ButtonStyle::Round);
+        buttons_.add(kSfxUp, {x + 484, 388, 56, 56}, "", Icon::ArrowRight, ButtonStyle::Round);
+        buttons_.add(kMusicDown, {x + 230, 458, 56, 56}, "", Icon::ArrowLeft, ButtonStyle::Round);
+        buttons_.add(kMusicUp, {x + 484, 458, 56, 56}, "", Icon::ArrowRight, ButtonStyle::Round);
+        buttons_.add(kReset, {x, 536, 260, 56}, "Reset progress", Icon::Restart,
                      ButtonStyle::Ghost);
-        buttons_.add(kBack, {x + 280, 470, 260, 56}, "Done", Icon::Back, ButtonStyle::Primary);
+        buttons_.add(kBack, {x + 280, 536, 260, 56}, "Done", Icon::Back, ButtonStyle::Primary);
         sync(ctx);
     }
     void update(AppContext& ctx, float dt, bool focused) override {
@@ -159,6 +161,9 @@ public:
             break;
         case kTouch:
             s.touchControls = !s.touchControls;
+            break;
+        case kEasy:
+            s.easy = !s.easy; // counts from the next start of a level
             break;
         case kSfxDown:
             s.sfxVolume = step(s.sfxVolume, -0.1f);
@@ -198,13 +203,13 @@ public:
         UiScope ui(ctx.view);
         const float a = ease::outCubic(appear_);
         dimBackground(0.6f * a);
-        const Rect panel{640 - 310, 60 + (1 - a) * 50, 620, 500};
+        const Rect panel{640 - 310, 60 + (1 - a) * 50, 620, 566};
         Ui::panel(panel, fade(pal::kCream, 0.97f * a), 30, true);
         Ui::kitengeBand({panel.x + 24, panel.y + 18, panel.w - 48, 14}, 1);
         ctx.ui.text("Settings", {640, panel.y + 42}, 46, fade(pal::kInk, a), Align::Center);
         // On/off labels on the toggle buttons
         for (auto& b : buttons_.buttons())
-            if (b.id >= kSound && b.id <= kTouch) {
+            if (b.id >= kSound && b.id <= kEasy) {
                 const char* state = b.toggled ? "ON" : "OFF";
                 ctx.ui.text(state, {b.rect.right() - 14, b.rect.y - 18}, 16,
                             fade(b.toggled ? pal::kTeal : pal::kBad, a), Align::Right);
@@ -218,11 +223,11 @@ public:
             std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::round(v * 100)));
             ctx.ui.text(buf, {bar.center().x, y - 8}, 16, fade(pal::kInk, 0.7f * a), Align::Center);
         };
-        volumeRow(322, "Effects volume", ctx.save.sfxVolume);
-        volumeRow(392, "Music volume", ctx.save.musicVolume);
+        volumeRow(388, "Effects volume", ctx.save.sfxVolume);
+        volumeRow(458, "Music volume", ctx.save.musicVolume);
         buttons_.draw(ctx.ui, appear_);
         if (confirm_ > 0.0f)
-            ctx.ui.text("Tap again to erase all stars and unlocked levels", {640, 534}, 18,
+            ctx.ui.text("Tap again to erase all stars and unlocked levels", {640, 600}, 18,
                         fade(pal::kBad, a), Align::Center);
         if (!haptics::available())
             ctx.ui.text("(vibration works on phones)", {panel.x + 145, 300}, 14,
@@ -236,6 +241,7 @@ private:
         buttons_.find(kMusic)->toggled = ctx.save.music;
         buttons_.find(kHaptics)->toggled = ctx.save.haptics;
         buttons_.find(kTouch)->toggled = ctx.save.touchControls;
+        buttons_.find(kEasy)->toggled = ctx.save.easy;
     }
     void close(AppContext& ctx) {
         ctx.audio.play(Sfx::Back);

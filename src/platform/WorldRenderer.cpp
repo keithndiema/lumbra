@@ -632,7 +632,7 @@ void WorldRenderer::drawCharacters(const World& world, float alpha) const {
         pose.expression = Expression::Surprised;
     else if (upset_ > 0.0f)
         pose.expression = Expression::Sad;
-    else if (paintMode_)
+    else if (painting_)
         pose.expression = Expression::Determined;
     else if (mood_.warmth < 0.5f && runAmount_ < 0.2f)
         pose.expression = Expression::Sad;
@@ -646,7 +646,7 @@ void WorldRenderer::drawCharacters(const World& world, float alpha) const {
 
 void WorldRenderer::drawPaintHelp(const World& world, float alpha,
                                   const std::optional<PaintPreview>& preview) const {
-    if (paintMode_ || preview) { // how far the brush reaches
+    if (preview) { // how far the brush reaches
         const Vec2 kc = lerp(world.player().prevBox, world.player().body.box, alpha).center();
         for (int i = 0; i < 40; ++i) {
             const float a = static_cast<float>(i) / 40.0f * kTau + time_ * 0.1f;
@@ -672,8 +672,8 @@ void WorldRenderer::drawPaintHelp(const World& world, float alpha,
 }
 
 void WorldRenderer::draw(const World& world, float alpha, const Letterbox& lb,
-                         const std::optional<PaintPreview>& preview, bool paintMode) {
-    paintMode_ = paintMode;
+                         const std::optional<PaintPreview>& preview) {
+    painting_ = preview.has_value();
     bubbles_.clear();
     light(world, alpha);
     const Rect canvas{0, 0, kVirtualWidth, kVirtualHeight};
